@@ -1,0 +1,160 @@
+syntax = "proto3";
+
+package shardline;
+
+option go_package = "github.com/HSley13/shardline/internal/pb";
+
+// The coordinator is the only process that listens. Workers dial out and keep
+// one Connect stream open, so hosts behind NAT (a home Pi, campus-only servers,
+// a grader's laptop) can all take part.
+service Coordinator {
+  // Opened by every worker. Up: Hello, Heartbeat, ChunkResult.
+  // Down: Welcome, Chunk, WorkerControl.
+  rpc Connect(stream WorkerMessage) returns (stream CoordinatorMessage);
+
+  rpc SubmitJob(JobRequest) returns (JobResult);
+  rpc GetState(Empty) returns (ClusterState);
+
+  // Fault injection for demos and experiments. Requires the admin token when one is configured.
+  rpc Control(ControlRequest) returns (Empty);
+}
+
+message Empty {}
+
+// ---------------------------------------------------------------------------
+// Worker stream
+// ---------------------------------------------------------------------------
+
+message WorkerMessage {
+  oneof msg {
+    Hello hello = 1;
+    Heartbeat heartbeat = 2;
+    ChunkResult result = 3;
+  }
+}
+
+message CoordinatorMessage {
+  oneof msg {
+    Welcome welcome = 1;
+    Chunk chunk = 2;
+    WorkerControl control = 3;
+  }
+}
+
+message Hello {
+  string name = 1;
+  uint32 cores = 2;
+  uint64 free_mem_mb = 3;
+  double speed_score = 4;
+  string join_token = 5;
+  string version = 6;
+  string host = 7;
+}
+
+message Welcome {
+  uint32 worker_id = 1;
+  uint32 heartbeat_ms = 2;
+}
+
+message Heartbeat {
+  uint64 seq = 1;
+  double recent_items_per_s = 2;
+}
+
+message Chunk {
+  uint64 job_id = 1;
+  uint32 chunk_id = 2;
+  uint32 attempt = 3;
+  uint64 plan_epoch = 4;
+  uint64 job_seed = 5;
+  uint32 begin = 6; // first item index, inclusive
+  uint32 end = 7;   // last item index, exclusive
+  bytes payload = 8;
+}
+
+message ChunkResult {
+  uint64 job_id = 1;
+  uint32 chunk_id = 2;
+  uint32 attempt = 3;
+  uint64 plan_epoch = 4;
+  uint32 begin = 5;
+  uint32 end = 6;
+  repeated float checksums = 7;
+  double compute_ms = 8;
+}
+
+message WorkerControl {
+  enum Action {
+    HEAL = 0;   // clear slowdown and freeze
+    SLOW = 1;   // multiply per-item work by factor
+    FREEZE = 2; // stop heartbeats and work, keep the stream open (a hang)
+    CRASH = 3;  // exit the process immediately
+  }
+  Action action = 1;
+  double factor = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Jobs
+// ---------------------------------------------------------------------------
+
+message JobRequest {
+  uint64 job_seed = 1;
+  uint32 num_items = 2;
+  uint32 payload_bytes = 3;
+}
+
+message ChunkTiming {
+  uint32 worker_id = 1;
+  string worker_name = 2;
+  uint32 begin = 3;
+  uint32 end = 4;
+  uint32 attempt = 5;
+  double compute_ms = 6;
+  double round_trip_ms = 7;
+}
+
+message JobResult {
+  uint64 job_id = 1;
+  repeated float checksums = 2;
+  uint64 plan_epoch = 3;
+  repeated ChunkTiming timings = 4;
+  double latency_ms = 5;
+  uint32 reassigned_chunks = 6;
+}
+
+// ---------------------------------------------------------------------------
+// State and control
+// ---------------------------------------------------------------------------
+
+enum WorkerState {
+  ALIVE = 0;
+  SUSPECTED = 1;
+  DEAD = 2;
+}
+
+message WorkerInfo {
+  uint32 worker_id = 1;
+  string name = 2;
+  string host = 3;
+  WorkerState state = 4;
+  double speed_score = 5;
+  double assigned_ratio = 6;
+  double actual_ratio = 7;
+  double items_per_s = 8;
+  double drift = 9;
+  uint32 cores = 10;
+}
+
+message ClusterState {
+  uint64 plan_epoch = 1;
+  repeated WorkerInfo workers = 2;
+  uint64 jobs_completed = 3;
+  bool adaptive = 4;
+}
+
+message ControlRequest {
+  string worker_name = 1;
+  WorkerControl control = 2;
+  string admin_token = 3;
+}
