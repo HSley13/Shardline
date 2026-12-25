@@ -1,0 +1,8 @@
+bin/
+dist/
+results/
+logs/
+graphify-out/
+.git/
+.claude/
+*.tar
