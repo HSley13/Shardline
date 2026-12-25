@@ -7,17 +7,17 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
 	"github.com/HSley13/shardline/internal/client"
 	"github.com/HSley13/shardline/internal/config"
 	"github.com/HSley13/shardline/internal/coordinator"
+	"github.com/HSley13/shardline/internal/eventlog"
 	"github.com/HSley13/shardline/internal/pb"
 	"github.com/HSley13/shardline/internal/worker"
 )
@@ -29,7 +29,6 @@ type cluster struct {
 	ctx  context.Context
 	c    *coordinator.Coordinator
 	addr string
-	cfg  config.Coordinator
 }
 
 func newCluster(t *testing.T, mutate func(*config.Coordinator)) *cluster {
@@ -47,24 +46,48 @@ func newCluster(t *testing.T, mutate func(*config.Coordinator)) *cluster {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	c := coordinator.New(cfg, quiet)
-	go c.Serve(ctx, lis, nil)
-	return &cluster{t: t, ctx: ctx, c: c, addr: lis.Addr().String(), cfg: cfg}
+	c, err := coordinator.New(cfg, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan struct{})
+	go func() { c.Serve(ctx, lis, nil); close(served) }()
+	t.Cleanup(func() { cancel(); <-served })
+	return &cluster{t: t, ctx: ctx, c: c, addr: lis.Addr().String()}
 }
 
-// addWorker starts an in-process worker and returns a function that stops it.
-func (cl *cluster) addWorker(name string, speed float64, token string) (*worker.Worker, context.CancelFunc, chan error) {
+// fast shrinks every interval so failure and drift scenarios run in seconds:
+// SUSPECTED after 300 ms of silence, DEAD after 500 ms, drift checks every 200 ms.
+func fast(adaptive bool) func(*config.Coordinator) {
+	return func(c *config.Coordinator) {
+		c.Heartbeat = 100 * time.Millisecond
+		c.SuspectAfter, c.DeadAfter = 3, 5
+		c.CheckInterval = 200 * time.Millisecond
+		c.Hysteresis = 2
+		c.Window = 6
+		c.Cooldown = 400 * time.Millisecond
+		c.Adaptive = adaptive
+	}
+}
+
+type testWorker struct {
+	*worker.Worker
+	stop context.CancelFunc // graceful shutdown
+	errc chan error
+}
+
+func (cl *cluster) addWorker(name string, speed float64, token string) *testWorker {
 	ctx, cancel := context.WithCancel(cl.ctx)
 	w := worker.New(config.Worker{CoordinatorAddr: cl.addr, Name: name, Speed: speed, Threads: 1, JoinToken: token}, quiet)
-	errc := make(chan error, 1)
-	go func() { errc <- w.Run(ctx) }()
-	return w, cancel, errc
+	tw := &testWorker{Worker: w, stop: cancel, errc: make(chan error, 1)}
+	go func() { tw.errc <- w.Run(ctx) }()
+	cl.t.Cleanup(w.Abort)
+	return tw
 }
 
-func (cl *cluster) waitFor(what string, cond func(*pb.ClusterState) bool) *pb.ClusterState {
+func (cl *cluster) waitFor(what string, timeout time.Duration, cond func(*pb.ClusterState) bool) *pb.ClusterState {
 	cl.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(timeout)
 	for {
 		st := cl.c.State()
 		if cond(st) {
@@ -73,12 +96,60 @@ func (cl *cluster) waitFor(what string, cond func(*pb.ClusterState) bool) *pb.Cl
 		if time.Now().After(deadline) {
 			cl.t.Fatalf("timed out waiting for %s; state: %v", what, st)
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
-func workers(n int) func(*pb.ClusterState) bool {
-	return func(st *pb.ClusterState) bool { return len(st.Workers) == n }
+func (cl *cluster) control(name string, action pb.WorkerControl_Action, factor float64) {
+	cl.t.Helper()
+	if err := cl.c.ControlWorker(name, &pb.WorkerControl{Action: action, Factor: factor}); err != nil {
+		cl.t.Fatal(err)
+	}
+}
+
+// run submits jobs forever in the background until the test ends.
+func (cl *cluster) run(items int) {
+	ctx, cancel := context.WithCancel(cl.ctx)
+	done := make(chan struct{})
+	go func() {
+		client.Run(ctx, config.Client{CoordinatorAddr: cl.addr, Items: items, Verify: "sample", ResultsDir: cl.t.TempDir()}, quiet)
+		close(done)
+	}()
+	cl.t.Cleanup(func() { cancel(); <-done })
+}
+
+func (cl *cluster) hasEvent(typ, worker, detail string) bool {
+	for _, e := range cl.c.Events(1000) {
+		if e.Type == typ && (worker == "" || e.Worker == worker) && strings.Contains(e.Details, detail) {
+			return true
+		}
+	}
+	return false
+}
+
+func alive(n int) func(*pb.ClusterState) bool {
+	return func(st *pb.ClusterState) bool {
+		k := 0
+		for _, w := range st.Workers {
+			if w.State == pb.WorkerState_ALIVE {
+				k++
+			}
+		}
+		return k == n
+	}
+}
+
+func find(st *pb.ClusterState, name string) *pb.WorkerInfo {
+	for _, w := range st.Workers {
+		if w.Name == name {
+			return w
+		}
+	}
+	return nil
+}
+
+func inState(name string, s pb.WorkerState) func(*pb.ClusterState) bool {
+	return func(st *pb.ClusterState) bool { w := find(st, name); return w != nil && w.State == s }
 }
 
 func TestClusterBasic(t *testing.T) {
@@ -86,9 +157,9 @@ func TestClusterBasic(t *testing.T) {
 	cl.addWorker("fast", 100, "")
 	cl.addWorker("medium", 50, "")
 	cl.addWorker("slow", 25, "")
-	st := cl.waitFor("3 workers", workers(3))
+	st := cl.waitFor("3 workers", 10*time.Second, alive(3))
 
-	// Static plan from declared speeds: 100:50:25 → 4/7, 2/7, 1/7.
+	// Plan from declared speeds before anything is measured: 100:50:25.
 	want := map[string]float64{"fast": 4.0 / 7, "medium": 2.0 / 7, "slow": 1.0 / 7}
 	for _, w := range st.Workers {
 		if math.Abs(w.AssignedRatio-want[w.Name]) > 1e-9 {
@@ -123,7 +194,7 @@ func TestJobResultMatchesLocalComputation(t *testing.T) {
 	cl := newCluster(t, nil)
 	cl.addWorker("a", 100, "")
 	cl.addWorker("b", 100, "")
-	cl.waitFor("2 workers", workers(2))
+	cl.waitFor("2 workers", 10*time.Second, alive(2))
 	res, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 123, NumItems: 9})
 	if err != nil {
 		t.Fatal(err)
@@ -136,21 +207,27 @@ func TestJobResultMatchesLocalComputation(t *testing.T) {
 	}
 }
 
-func TestReconnectReplacesSessionAndReplans(t *testing.T) {
+func TestGracefulLeaveAndRejoin(t *testing.T) {
 	cl := newCluster(t, nil)
 	cl.addWorker("a", 100, "")
-	_, stopB, _ := cl.addWorker("b", 100, "")
-	st := cl.waitFor("2 workers", workers(2))
+	b := cl.addWorker("b", 100, "")
+	st := cl.waitFor("2 workers", 10*time.Second, alive(2))
 	epoch := st.PlanEpoch
 
-	stopB()
-	st = cl.waitFor("b to leave", workers(1))
-	if st.Workers[0].AssignedRatio != 1 || st.PlanEpoch <= epoch {
-		t.Fatalf("after leave: ratio %v epoch %d (was %d)", st.Workers[0].AssignedRatio, st.PlanEpoch, epoch)
+	b.stop()
+	st = cl.waitFor("b to leave", 10*time.Second, inState("b", pb.WorkerState_DEAD))
+	if find(st, "a").AssignedRatio != 1 || st.PlanEpoch <= epoch {
+		t.Fatalf("after leave: a ratio %v, epoch %d (was %d)", find(st, "a").AssignedRatio, st.PlanEpoch, epoch)
+	}
+	if !cl.hasEvent(eventlog.WorkerLeft, "b", "") || cl.hasEvent(eventlog.Suspected, "b", "") {
+		t.Fatalf("a graceful stop should be WORKER_LEFT without SUSPECTED; events: %v", cl.c.Events(20))
 	}
 
 	cl.addWorker("b", 100, "")
-	st = cl.waitFor("b to rejoin", workers(2))
+	st = cl.waitFor("b to rejoin", 10*time.Second, alive(2))
+	if len(st.Workers) != 2 {
+		t.Fatalf("the stale entry should be replaced, got %d entries", len(st.Workers))
+	}
 	for _, w := range st.Workers {
 		if w.AssignedRatio != 0.5 {
 			t.Fatalf("after rejoin %s has ratio %v, want 0.5", w.Name, w.AssignedRatio)
@@ -160,9 +237,9 @@ func TestReconnectReplacesSessionAndReplans(t *testing.T) {
 
 func TestJoinTokenEnforced(t *testing.T) {
 	cl := newCluster(t, func(c *config.Coordinator) { c.JoinToken = "secret" })
-	_, _, errc := cl.addWorker("intruder", 100, "wrong")
+	intruder := cl.addWorker("intruder", 100, "wrong")
 	select {
-	case err := <-errc:
+	case err := <-intruder.errc:
 		if !errors.Is(err, worker.ErrRejected) {
 			t.Fatalf("err = %v, want ErrRejected", err)
 		}
@@ -170,37 +247,166 @@ func TestJoinTokenEnforced(t *testing.T) {
 		t.Fatal("worker with a wrong token was not rejected")
 	}
 	cl.addWorker("member", 100, "secret")
-	cl.waitFor("member to join", workers(1))
+	cl.waitFor("member to join", 10*time.Second, alive(1))
 }
 
-func TestControlSlowAndCrash(t *testing.T) {
-	cl := newCluster(t, nil)
-	w, _, errc := cl.addWorker("victim", 100, "")
-	crashed := make(chan int, 1)
-	w.SetExit(func(code int) { crashed <- code })
-	cl.waitFor("victim", workers(1))
+func TestControlRequiresAdminTokenAndKnownWorker(t *testing.T) {
+	cl := newCluster(t, func(c *config.Coordinator) { c.AdminToken = "admin" })
+	cl.addWorker("w", 100, "")
+	cl.waitFor("w", 10*time.Second, alive(1))
+	ctl := &pb.WorkerControl{Action: pb.WorkerControl_HEAL}
+	if _, err := cl.c.Control(cl.ctx, &pb.ControlRequest{WorkerName: "w", Control: ctl, AdminToken: "nope"}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("wrong token: %v, want PermissionDenied", err)
+	}
+	if _, err := cl.c.Control(cl.ctx, &pb.ControlRequest{WorkerName: "nobody", Control: ctl, AdminToken: "admin"}); status.Code(err) != codes.NotFound {
+		t.Fatalf("unknown worker: %v, want NotFound", err)
+	}
+	if _, err := cl.c.Control(cl.ctx, &pb.ControlRequest{WorkerName: "w", Control: ctl, AdminToken: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+}
 
-	conn, err := grpc.NewClient(cl.addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+func TestCrashMidJobIsReassigned(t *testing.T) {
+	cl := newCluster(t, fast(false))
+	cl.addWorker("a", 100, "")
+	cl.addWorker("b", 100, "")
+	victim := cl.addWorker("victim", 100, "")
+	cl.waitFor("3 workers", 10*time.Second, alive(3))
+
+	// Slow the victim down so its chunk is still running when it crashes.
+	cl.control("victim", pb.WorkerControl_SLOW, 50)
+	type out struct {
+		res *pb.JobResult
+		err error
+	}
+	done := make(chan out, 1)
+	go func() {
+		res, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 7, NumItems: 30})
+		done <- out{res, err}
+	}()
+	time.Sleep(150 * time.Millisecond)
+	victim.Abort()
+
+	cl.waitFor("victim SUSPECTED", 5*time.Second, inState("victim", pb.WorkerState_SUSPECTED))
+	var o out
+	select {
+	case o = <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("job did not finish after the crash")
+	}
+	if o.err != nil {
+		t.Fatal(o.err)
+	}
+	if _, err := client.Verify(o.res.Checksums, 7, 30, "all", nil); err != nil {
+		t.Fatal(err)
+	}
+	if o.res.ReassignedChunks == 0 || !cl.hasEvent(eventlog.Reassign, "victim", "connection lost") {
+		t.Fatalf("expected the victim's chunk to be reassigned; events: %v", cl.c.Events(20))
+	}
+	cl.waitFor("victim DEAD", 5*time.Second, inState("victim", pb.WorkerState_DEAD))
+	if !cl.hasEvent(eventlog.Dead, "victim", "did not reconnect") {
+		t.Fatalf("expected DEAD for not reconnecting; events: %v", cl.c.Events(20))
+	}
+}
+
+func TestHangIsDetectedByHeartbeatsThenHealed(t *testing.T) {
+	cl := newCluster(t, fast(false))
+	cl.addWorker("a", 100, "")
+	cl.addWorker("b", 100, "")
+	cl.addWorker("victim", 100, "")
+	cl.waitFor("3 workers", 10*time.Second, alive(3))
+
+	cl.control("victim", pb.WorkerControl_FREEZE, 0)
+	res, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 9, NumItems: 30})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
-	cli := pb.NewCoordinatorClient(conn)
-
-	if _, err := cli.Control(cl.ctx, &pb.ControlRequest{WorkerName: "nobody", Control: &pb.WorkerControl{}}); status.Code(err) != codes.NotFound {
-		t.Fatalf("control on unknown worker: %v, want NotFound", err)
-	}
-	if _, err := cli.Control(cl.ctx, &pb.ControlRequest{WorkerName: "victim", Control: &pb.WorkerControl{Action: pb.WorkerControl_CRASH}}); err != nil {
+	if _, err := client.Verify(res.Checksums, 9, 30, "all", nil); err != nil {
 		t.Fatal(err)
 	}
+	if !cl.hasEvent(eventlog.Suspected, "victim", "missed heartbeats") {
+		t.Fatalf("a frozen worker should be suspected for missed heartbeats; events: %v", cl.c.Events(20))
+	}
+	cl.waitFor("victim DEAD", 5*time.Second, func(*pb.ClusterState) bool {
+		return cl.hasEvent(eventlog.Dead, "victim", "missed heartbeats")
+	})
+
+	// The frozen process reconnects after its session is closed; healing it
+	// brings it back for good.
+	cl.waitFor("victim to reconnect", 10*time.Second, func(st *pb.ClusterState) bool {
+		return find(st, "victim") != nil && find(st, "victim").State != pb.WorkerState_DEAD
+	})
+	cl.control("victim", pb.WorkerControl_HEAL, 0)
+	cl.waitFor("victim ALIVE", 10*time.Second, inState("victim", pb.WorkerState_ALIVE))
+	time.Sleep(600 * time.Millisecond) // longer than DEAD_AFTER
+	if st := cl.c.State(); find(st, "victim").State != pb.WorkerState_ALIVE {
+		t.Fatalf("healed victim should stay ALIVE, got %v", find(st, "victim").State)
+	}
+}
+
+func TestAdaptiveReshardOnSlowdownAndRecovery(t *testing.T) {
+	cl := newCluster(t, fast(true))
+	cl.addWorker("a", 100, "")
+	cl.addWorker("b", 100, "")
+	cl.addWorker("victim", 100, "")
+	cl.waitFor("3 workers", 10*time.Second, alive(3))
+	cl.run(30)
+	cl.waitFor("throughput measured", 15*time.Second, func(st *pb.ClusterState) bool {
+		for _, w := range st.Workers {
+			if w.ItemsPerS == 0 {
+				return false
+			}
+		}
+		return true
+	})
+
+	cl.control("victim", pb.WorkerControl_SLOW, 4)
+	cl.waitFor("victim's share to drop", 20*time.Second, func(st *pb.ClusterState) bool {
+		return find(st, "victim").AssignedRatio < 0.2
+	})
+	if !cl.hasEvent(eventlog.Reshard, "", "reason=DRIFT") {
+		t.Fatalf("expected a drift re-shard; events: %v", cl.c.Events(20))
+	}
+
+	// Thanks to the min-share floor the victim is still measured, so its
+	// recovery is noticed and it gets work back.
+	cl.control("victim", pb.WorkerControl_HEAL, 0)
+	cl.waitFor("victim's share to recover", 20*time.Second, func(st *pb.ClusterState) bool {
+		return find(st, "victim").AssignedRatio > 0.25
+	})
+}
+
+func TestStaticModeNeverReshardsOnDrift(t *testing.T) {
+	cl := newCluster(t, fast(false))
+	cl.addWorker("a", 100, "")
+	cl.addWorker("victim", 100, "")
+	cl.waitFor("2 workers", 10*time.Second, alive(2))
+	cl.run(20)
+	cl.control("victim", pb.WorkerControl_SLOW, 4)
+	time.Sleep(2 * time.Second) // ten drift checks
+	if cl.hasEvent(eventlog.Reshard, "", "reason=DRIFT") {
+		t.Fatal("static mode must not re-shard on drift")
+	}
+	if st := cl.c.State(); find(st, "victim").Drift < 0.2 {
+		t.Fatalf("drift should still be measured in static mode, got %v", find(st, "victim").Drift)
+	}
+}
+
+func TestCrashActionReachesWorker(t *testing.T) {
+	cl := newCluster(t, fast(false))
+	victim := cl.addWorker("victim", 100, "")
+	crashed := make(chan int, 1)
+	victim.SetExit(func(code int) { crashed <- code; victim.Abort() })
+	cl.waitFor("victim", 10*time.Second, alive(1))
+
+	cl.control("victim", pb.WorkerControl_CRASH, 0)
 	select {
 	case code := <-crashed:
 		if code != 3 {
 			t.Fatalf("exit code %d, want 3", code)
 		}
-	case err := <-errc:
-		t.Fatalf("worker stopped instead of crashing: %v", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("crash action never reached the worker")
 	}
+	cl.waitFor("victim SUSPECTED", 5*time.Second, inState("victim", pb.WorkerState_SUSPECTED))
 }
