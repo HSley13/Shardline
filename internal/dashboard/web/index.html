@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shardline</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.10);
+  --wash: rgba(11, 11, 11, 0.04);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4;
+  --good: #0ca30c; --warning: #fab219; --critical: #d03b3b;
+  --latency: #52514e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10); --wash: rgba(255, 255, 255, 0.05);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
+    --latency: #c3c2b7;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10); --wash: rgba(255, 255, 255, 0.05);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
+  --latency: #c3c2b7;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 20px; }
+h1 { font-size: 20px; margin: 0; font-weight: 650; }
+.sub { color: var(--ink-2); }
+.spacer { flex: 1; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); font-size: 12px; white-space: nowrap;
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 28px 0 10px; letter-spacing: .02em; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+
+.tiles { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; }
+.tile .label { color: var(--ink-2); font-size: 12px; }
+.tile .value { font-size: 28px; font-weight: 600; margin-top: 2px; }
+.tile.hero .value { font-size: 48px; line-height: 1.1; }
+.tile .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+.workers { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.worker .top { display: flex; align-items: center; gap: 8px; }
+.worker .name { font-weight: 600; font-size: 15px; }
+.worker .meta { color: var(--muted); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); }
+.status .icon { font-size: 11px; line-height: 1; }
+.nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 12px 0 8px; }
+.nums .k { color: var(--muted); font-size: 11px; }
+.nums .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+.share { position: relative; height: 10px; border-radius: 5px; background: var(--grid); margin: 4px 0 6px; }
+.share .bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; transition: width .4s; }
+.share .tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; transition: left .4s; }
+.sharetext { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+button {
+  font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--ink);
+}
+button:hover { background: var(--wash); }
+button:disabled { opacity: .45; cursor: default; }
+.worker.dead { opacity: .7; }
+
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.chart h3 { font-size: 14px; margin: 0; font-weight: 600; }
+.chart .desc { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; min-height: 18px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+.plot { position: relative; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg .endlabel { fill: var(--ink-2); }
+.tooltip {
+  position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+  min-width: 140px; display: none; z-index: 2;
+}
+.tooltip .t { color: var(--muted); margin-bottom: 4px; }
+.tooltip .row { display: flex; align-items: center; gap: 8px; }
+.tooltip .row b { font-variant-numeric: tabular-nums; }
+.tooltip .row span { color: var(--ink-2); }
+.tooltip .row i { width: 12px; height: 2px; display: inline-block; }
+details { margin-top: 8px; color: var(--ink-2); font-size: 12px; }
+summary { cursor: pointer; color: var(--muted); }
+
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.type { white-space: nowrap; font-weight: 600; }
+td.details { color: var(--ink-2); word-break: break-word; }
+.events { max-height: 380px; overflow: auto; padding: 0; }
+.events table { min-width: 680px; } /* narrow screens scroll the table inside its card */
+
+.toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--page);
+  padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px);
+}
+.toast.show { opacity: 1; }
+.token { display: none; gap: 6px; align-items: center; }
+.token input { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); width: 150px; }
+
+@media (max-width: 860px) {
+  .tiles { grid-template-columns: repeat(3, 1fr); }
+  .tile.hero { grid-column: 1 / -1; }
+  .tile .value { font-size: 22px; }
+  .charts { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Shardline</h1>
+      <div class="sub">Adaptive distributed inference scheduler</div>
+    </div>
+    <div class="spacer"></div>
+    <label class="token" id="token">Admin token <input type="password" id="tokenInput" autocomplete="off"></label>
+    <span class="pill" id="mode">–</span>
+    <span class="pill" id="conn"><span class="dot" style="background:var(--muted)"></span><span>Connecting…</span></span>
+  </header>
+
+  <section class="tiles" aria-label="Summary">
+    <div class="card tile hero"><div class="label">Median job latency, last 20 jobs</div><div class="value" id="latency">–</div><div class="note" id="latencyNote">&nbsp;</div></div>
+    <div class="card tile"><div class="label">Jobs completed</div><div class="value" id="jobs">–</div></div>
+    <div class="card tile"><div class="label">Workers alive</div><div class="value" id="alive">–</div></div>
+    <div class="card tile"><div class="label">Plan epoch</div><div class="value" id="epoch">–</div><div class="note" id="epochNote">&nbsp;</div></div>
+  </section>
+
+  <h2>Workers</h2>
+  <section class="workers" id="workers" aria-live="polite"></section>
+
+  <h2>Over time</h2>
+  <section class="charts">
+    <div class="card chart">
+      <h3>Throughput per worker</h3>
+      <div class="desc">Items per second, sliding-window mean · vertical lines are re-shards</div>
+      <div class="legend" id="tpLegend"></div>
+      <div class="plot" id="tpPlot"></div>
+      <details><summary>Data table</summary><table id="tpTable"></table></details>
+    </div>
+    <div class="card chart">
+      <h3>Job latency</h3>
+      <div class="desc">Median milliseconds per job, per second · failed jobs marked ✕ · vertical lines are re-shards</div>
+      <div class="legend"></div>
+      <div class="plot" id="latPlot"></div>
+      <details><summary>Data table</summary><table id="latTable"></table></details>
+    </div>
+  </section>
+
+  <h2>Events</h2>
+  <section class="card events"><table><thead><tr><th>Time</th><th>Event</th><th>Worker</th><th class="num">Epoch</th><th>Details</th></tr></thead><tbody id="events"></tbody></table></section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const WINDOW_MS = 180000;          // chart history
+const SLOTS = ["--s1", "--s2", "--s3", "--s4", "--s5"];
+const STATUS = {
+  ALIVE:     { icon: "●", color: "--good",     label: "Alive" },
+  SUSPECTED: { icon: "▲", color: "--warning",  label: "Suspected" },
+  DEAD:      { icon: "✕", color: "--critical", label: "Dead" },
+};
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "style") Object.assign(e.style, v); else if (k in e) e[k] = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+};
+const svgEl = (tag, attrs = {}) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+};
+const fmtNum = (v) => v >= 10000 ? (v / 1000).toFixed(0) + "K" : v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, "") + "K" : String(Math.round(v));
+const fmtPct = (r) => (100 * r).toFixed(1) + "%";
+const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour12: false });
+
+// ---- state -------------------------------------------------------------
+const colorOf = new Map();   // worker name → slot, in first-seen order; never re-assigned
+let last = null;
+let token = "";
+try { token = sessionStorage.getItem("shardline-token") || ""; } catch (_) {}
+
+function slotFor(name) {
+  if (!colorOf.has(name)) colorOf.set(name, Math.min(colorOf.size, SLOTS.length - 1));
+  return SLOTS[colorOf.get(name)];
+}
+
+// ---- stream ------------------------------------------------------------
+function connect() {
+  const es = new EventSource("events");
+  es.onmessage = (m) => { setConn(true); render(JSON.parse(m.data)); };
+  es.onerror = () => setConn(false);
+}
+function setConn(ok) {
+  const c = $("conn");
+  c.replaceChildren(el("span", { className: "dot", style: { background: `var(${ok ? "--good" : "--critical"})` } }),
+                    el("span", { textContent: ok ? "Live" : "Reconnecting…" }));
+}
+
+function render(s) {
+  last = s;
+  const st = s.state;
+  const workers = [...st.workers].sort((a, b) => a.workerId - b.workerId);
+  for (const w of workers) slotFor(w.name);
+
+  // tiles
+  const ok = s.jobs.filter((j) => j.ok).slice(-20).map((j) => j.latencyMs).sort((a, b) => a - b);
+  $("latency").textContent = ok.length ? Math.round(ok[Math.floor(ok.length / 2)]) + " ms" : "–";
+  const failed = s.jobs.filter((j) => !j.ok).length;
+  $("latencyNote").textContent = failed ? `${failed} of the last ${s.jobs.length} jobs failed` : `${s.jobs.length ? "all recent jobs succeeded" : "waiting for jobs"}`;
+  $("jobs").textContent = Number(st.jobsCompleted).toLocaleString();
+  const aliveN = workers.filter((w) => w.state === "ALIVE").length;
+  $("alive").textContent = `${aliveN} / ${workers.length}`;
+  $("epoch").textContent = st.planEpoch;
+  const lastReshard = [...s.events].reverse().find((e) => e.type === "RESHARD");
+  $("epochNote").textContent = lastReshard ? "last: " + (lastReshard.details.match(/reason=(\S+)/) || [, ""])[1].toLowerCase().replace("_", " ") : " ";
+  $("mode").textContent = st.adaptive ? "Adaptive re-sharding" : "Static baseline";
+  $("token").style.display = s.control === "token" ? "inline-flex" : "none";
+
+  renderWorkers(workers, s.control);
+  renderThroughput(workers, s);
+  renderLatency(s);
+  renderEvents(s.events);
+}
+
+// ---- workers -----------------------------------------------------------
+function renderWorkers(workers, control) {
+  const box = $("workers");
+  box.replaceChildren(...workers.map((w) => {
+    const st = STATUS[w.state] || STATUS.DEAD;
+    const color = `var(${slotFor(w.name)})`;
+    const act = (label, action, factor) => el("button", {
+      textContent: label, title: `${label} ${w.name}`,
+      onclick: () => sendControl(w.name, action, factor),
+    });
+    const bar = el("div", { className: "share", title: `actual ${fmtPct(w.actualRatio)} · assigned ${fmtPct(w.assignedRatio)}` },
+      el("div", { className: "bar", style: { width: fmtPct(Math.min(w.actualRatio, 1)), background: color } }),
+      el("div", { className: "tick", style: { left: fmtPct(Math.min(w.assignedRatio, 1)) } }));
+    return el("article", { className: "card worker" + (w.state === "DEAD" ? " dead" : "") },
+      el("div", { className: "top" },
+        el("span", { className: "dot", style: { background: color, width: "10px", height: "10px" } }),
+        el("span", { className: "name", textContent: w.name }),
+        el("span", { className: "status" },
+          el("span", { className: "icon", textContent: st.icon, style: { color: `var(${st.color})` } }),
+          el("span", { textContent: st.label }))),
+      el("div", { className: "meta", textContent: `declared speed ${w.speedScore} · ${w.cores} cores` }),
+      el("div", { className: "meta", textContent: w.host || "unknown host", title: w.host || "" }),
+      el("div", { className: "nums" },
+        num("Items / s", w.state === "DEAD" ? "–" : fmtNum(w.itemsPerS)),
+        num("Assigned", fmtPct(w.assignedRatio)),
+        num("Drift", w.actualRatio > 0 ? (100 * w.drift).toFixed(0) + "%" : "–")),
+      bar,
+      el("div", { className: "sharetext", textContent: `bar: measured share ${w.actualRatio > 0 ? fmtPct(w.actualRatio) : "–"} · tick: assigned` }),
+      el("div", { className: "actions" },
+        act("Slow ×3", "SLOW", 3), act("Freeze", "FREEZE"), act("Crash", "CRASH"), act("Heal", "HEAL")));
+  }));
+}
+function num(k, v) { return el("div", {}, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v })); }
+
+async function sendControl(worker, action, factor = 0) {
+  if (last && last.control === "token") {
+    token = $("tokenInput").value || token;
+    try { sessionStorage.setItem("shardline-token", token); } catch (_) {}
+  }
+  try {
+    const r = await fetch("api/control", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ worker, action, factor, token }),
+    });
+    toast(r.ok ? `${action.toLowerCase()} sent to ${worker}` : `${worker}: ${(await r.text()).trim()}`);
+  } catch (e) { toast("coordinator unreachable"); }
+}
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// ---- charts ------------------------------------------------------------
+// lineChart draws series [{name, color, points:[{t,v}]}] over [t0, t1] with
+// re-shard markers, a crosshair and a tooltip listing every series at that time.
+function lineChart(plot, { series, t0, t1, markers, unit, failed = [], height = 220 }) {
+  const width = Math.max(plot.clientWidth, 280);
+  const m = { l: 40, r: series.length > 1 ? 64 : 12, t: 8, b: 22 };
+  const iw = width - m.l - m.r, ih = height - m.t - m.b;
+  let ymax = 0;
+  for (const s of series) for (const p of s.points) if (p.v != null) ymax = Math.max(ymax, p.v);
+  for (const f of failed) ymax = Math.max(ymax, f.v);
+  const ticks = niceTicks(ymax || 1);
+  const top = ticks[ticks.length - 1];
+  const x = (t) => m.l + ((t - t0) / (t1 - t0)) * iw;
+  const y = (v) => m.t + ih - (v / top) * ih;
+
+  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "img" });
+  for (const tv of ticks) {
+    svg.append(svgEl("line", { x1: m.l, x2: m.l + iw, y1: y(tv), y2: y(tv), stroke: tv === 0 ? css("--axis") : css("--grid"), "stroke-width": 1 }));
+    const lab = svgEl("text", { x: m.l - 6, y: y(tv) + 4, "text-anchor": "end" }); lab.textContent = fmtNum(tv); svg.append(lab);
+  }
+  for (let k = 0; k <= 3; k++) {
+    const t = t0 + (k / 3) * (t1 - t0);
+    const lab = svgEl("text", { x: x(t), y: height - 4, "text-anchor": k === 0 ? "start" : k === 3 ? "end" : "middle" });
+    lab.textContent = k === 3 ? "now" : `−${Math.round((t1 - t) / 1000)}s`;
+    svg.append(lab);
+  }
+  for (const mk of markers) {
+    if (mk.t < t0 || mk.t > t1) continue;
+    svg.append(svgEl("line", { x1: x(mk.t), x2: x(mk.t), y1: m.t, y2: m.t + ih, stroke: css("--axis"), "stroke-width": 1 }));
+  }
+  const ends = [];
+  for (const s of series) {
+    let d = "", pen = false, lastPt = null;
+    for (const p of s.points) {
+      if (p.v == null) { pen = false; continue; }
+      d += `${pen ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`;
+      pen = true; lastPt = p;
+    }
+    if (d) svg.append(svgEl("path", { d, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    if (lastPt && series.length > 1) ends.push({ s, y: y(lastPt.v), x: x(lastPt.t) });
+  }
+  // End labels where they don't collide; the legend carries the rest.
+  ends.sort((a, b) => a.y - b.y);
+  let prev = -Infinity;
+  for (const e of ends) {
+    if (e.y - prev < 13) continue;
+    prev = e.y;
+    svg.append(svgEl("circle", { cx: e.x, cy: e.y, r: 4, fill: e.s.color, stroke: css("--surface"), "stroke-width": 2 }));
+    const lab = svgEl("text", { x: e.x + 8, y: e.y + 4, class: "endlabel" }); lab.textContent = e.s.name; svg.append(lab);
+  }
+  for (const f of failed) {
+    const lab = svgEl("text", { x: x(f.t), y: y(f.v) + 4, "text-anchor": "middle", style: `fill:${css("--critical")};font-size:12px` });
+    lab.textContent = "✕"; svg.append(lab);
+  }
+
+  const cross = svgEl("line", { y1: m.t, y2: m.t + ih, stroke: css("--muted"), "stroke-width": 1, visibility: "hidden" });
+  svg.append(cross);
+  const hit = svgEl("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" });
+  svg.append(hit);
+  const tip = el("div", { className: "tooltip" });
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect();
+    const px = ((ev.clientX - r.left) / r.width) * width;
+    const t = t0 + ((px - m.l) / iw) * (t1 - t0);
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+    const rows = [];
+    for (const s of series) {
+      let best = null;
+      for (const p of s.points) if (!best || Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+      if (best && Math.abs(best.t - t) < (t1 - t0) / 40) rows.push({ s, v: best.v, at: best.t });
+    }
+    const near = markers.filter((mk) => Math.abs(mk.t - t) < (t1 - t0) / 60);
+    tip.replaceChildren(el("div", { className: "t", textContent: fmtTime(rows[0] ? rows[0].at : t) }),
+      ...rows.map((r) => el("div", { className: "row" }, el("i", { style: { background: r.s.color } }),
+        el("b", { textContent: r.v == null ? "–" : fmtNum(r.v) + " " + unit }), el("span", { textContent: r.s.name }))),
+      ...near.map((mk) => el("div", { className: "row" }, el("span", { textContent: "re-shard: " + mk.label }))));
+    tip.style.display = "block";
+    const left = (px / width) * r.width;
+    tip.style.left = Math.min(left + 12, r.width - tip.offsetWidth) + "px";
+    tip.style.top = "8px";
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  plot.replaceChildren(svg, tip);
+}
+
+function niceTicks(max) {
+  const raw = max / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((f) => f * mag).find((st) => st >= raw);
+  const out = [];
+  for (let v = 0; v <= max + step * 0.999; v += step) out.push(+v.toFixed(6));
+  return out.length > 1 ? out : [0, step];
+}
+
+function reshardMarkers(s) {
+  return s.events.filter((e) => e.type === "RESHARD").map((e) => ({
+    t: e.unixMs, label: ((e.details.match(/reason=(\S+)/) || [, ""])[1]).toLowerCase().replace("_", " "),
+  }));
+}
+
+function renderThroughput(workers, s) {
+  const t1 = s.now, t0 = t1 - WINDOW_MS;
+  const seen = new Set(s.history.flatMap((h) => Object.keys(h.itemsPerS || {})));
+  const names = [...colorOf.keys()].filter((n) => seen.has(n));
+  const series = names.map((n) => ({
+    name: n, color: css(slotFor(n)),
+    points: s.history.map((h) => ({ t: h.unixMs, v: h.itemsPerS && h.itemsPerS[n] != null ? h.itemsPerS[n] : null })),
+  }));
+  $("tpLegend").replaceChildren(...series.map((sr) => el("span", {}, el("i", { style: { background: sr.color } }), sr.name)));
+  lineChart($("tpPlot"), { series, t0, t1, markers: reshardMarkers(s), unit: "items/s" });
+  $("tpTable").replaceChildren(
+    el("tr", {}, el("th", { textContent: "Worker" }), el("th", { className: "num", textContent: "Items / s" }), el("th", { className: "num", textContent: "Measured share" }), el("th", { className: "num", textContent: "Assigned" })),
+    ...workers.map((w) => el("tr", {}, el("td", { textContent: w.name }), el("td", { className: "num", textContent: fmtNum(w.itemsPerS) }),
+      el("td", { className: "num", textContent: fmtPct(w.actualRatio) }), el("td", { className: "num", textContent: fmtPct(w.assignedRatio) }))));
+}
+
+function renderLatency(s) {
+  const t1 = s.now, t0 = t1 - WINDOW_MS;
+  const points = [], failed = [];
+  let prev = 0;
+  for (const h of s.history) {
+    points.push({ t: h.unixMs, v: h.latencyMs ? h.latencyMs : null });
+    if (h.latencyMs) prev = h.latencyMs;
+    if (h.failed) failed.push({ t: h.unixMs, v: h.latencyMs || prev });
+  }
+  lineChart($("latPlot"), { series: [{ name: "latency", color: css("--latency"), points }], t0, t1, markers: reshardMarkers(s), unit: "ms", failed });
+  $("latTable").replaceChildren(
+    el("tr", {}, el("th", { textContent: "Job" }), el("th", { textContent: "Finished" }), el("th", { className: "num", textContent: "Latency" }), el("th", { className: "num", textContent: "Reassigned" }), el("th", { textContent: "Result" })),
+    ...s.jobs.slice(-10).reverse().map((j) => el("tr", {}, el("td", { textContent: j.id }), el("td", { className: "time", textContent: fmtTime(j.unixMs) }),
+      el("td", { className: "num", textContent: Math.round(j.latencyMs) + " ms" }), el("td", { className: "num", textContent: j.reassigned }),
+      el("td", { textContent: j.ok ? "ok" : "failed" }))));
+}
+
+// ---- events ------------------------------------------------------------
+const EVENT_ICON = { SUSPECTED: ["▲", "--warning"], DEAD: ["✕", "--critical"], JOB_FAILED: ["✕", "--critical"], RECOVERED: ["●", "--good"], WORKER_JOINED: ["●", "--good"] };
+function renderEvents(events) {
+  $("events").replaceChildren(...[...events].reverse().map((e) => {
+    const icon = EVENT_ICON[e.type];
+    return el("tr", {},
+      el("td", { className: "time", textContent: fmtTime(e.unixMs) }),
+      el("td", { className: "type" }, ...(icon ? [el("span", { textContent: icon[0] + " ", style: { color: `var(${icon[1]})` } })] : []), e.type),
+      el("td", { textContent: e.worker || "" }),
+      el("td", { className: "num", textContent: e.epoch }),
+      el("td", { className: "details", textContent: e.details || "" }));
+  }));
+}
+
+window.addEventListener("resize", () => { if (last) { renderThroughput([...last.state.workers], last); renderLatency(last); } });
+connect();
+</script>
+</body>
+</html>
