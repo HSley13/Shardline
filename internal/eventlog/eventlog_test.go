@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func readCSV(t *testing.T, path string) [][]string {
@@ -72,4 +73,29 @@ func TestWritesAfterCloseAreIgnored(t *testing.T) {
 	r.Event(Dead, "w", 1, "") // must not panic
 	r.Throughput(nil)
 	r.Close() // idempotent
+}
+
+func TestSampleTakesMedianLatencyOfJobsSinceLastSample(t *testing.T) {
+	r, err := New(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	base := time.UnixMilli(10_000)
+	r.Sample(base, map[string]float64{"a": 1}, 3)
+	for i, lat := range []float64{300, 100, 200} {
+		r.Job(Job{UnixMs: base.UnixMilli() + int64(100*(i+1)), LatencyMs: lat, OK: true})
+	}
+	r.Job(Job{UnixMs: base.UnixMilli() + 500, OK: false})
+	r.Sample(base.Add(time.Second), nil, 3)
+	got := r.Samples()
+	if len(got) != 2 || got[1].LatencyMs != 200 || got[1].Failed != 1 {
+		t.Fatalf("samples = %+v", got)
+	}
+	for i := range 5 {
+		r.Sample(base.Add(time.Duration(2+i)*time.Second), nil, 3)
+	}
+	if len(r.Samples()) != 3 {
+		t.Fatalf("history should keep the last 3 samples, got %d", len(r.Samples()))
+	}
 }
