@@ -327,20 +327,28 @@ func TestHangIsDetectedByHeartbeatsThenHealed(t *testing.T) {
 	if !cl.hasEvent(eventlog.Suspected, "victim", "missed heartbeats") {
 		t.Fatalf("a frozen worker should be suspected for missed heartbeats; events: %v", cl.c.Events(20))
 	}
-	cl.waitFor("victim DEAD", 5*time.Second, func(*pb.ClusterState) bool {
-		return cl.hasEvent(eventlog.Dead, "victim", "missed heartbeats")
-	})
+	cl.waitFor("victim DEAD", 5*time.Second, inState("victim", pb.WorkerState_DEAD))
+	if !cl.hasEvent(eventlog.Dead, "victim", "missed heartbeats") {
+		t.Fatalf("expected DEAD for missed heartbeats; events: %v", cl.c.Events(20))
+	}
 
-	// The frozen process reconnects after its session is closed; healing it
-	// brings it back for good.
-	cl.waitFor("victim to reconnect", 10*time.Second, func(st *pb.ClusterState) bool {
-		return find(st, "victim") != nil && find(st, "victim").State != pb.WorkerState_DEAD
-	})
+	// A hung worker keeps its silent session: it stays DEAD (no reconnect
+	// flapping) until its heartbeats resume, then recovers on that session.
+	time.Sleep(600 * time.Millisecond)
+	if st := cl.c.State(); find(st, "victim").State != pb.WorkerState_DEAD || cl.hasEvent(eventlog.WorkerJoined, "victim", "id=4") {
+		t.Fatalf("frozen victim should stay DEAD without reconnecting; events: %v", cl.c.Events(20))
+	}
 	cl.control("victim", pb.WorkerControl_HEAL, 0)
-	cl.waitFor("victim ALIVE", 10*time.Second, inState("victim", pb.WorkerState_ALIVE))
-	time.Sleep(600 * time.Millisecond) // longer than DEAD_AFTER
-	if st := cl.c.State(); find(st, "victim").State != pb.WorkerState_ALIVE {
-		t.Fatalf("healed victim should stay ALIVE, got %v", find(st, "victim").State)
+	cl.waitFor("victim ALIVE", 5*time.Second, inState("victim", pb.WorkerState_ALIVE))
+	if !cl.hasEvent(eventlog.Recovered, "victim", "heartbeats resumed") {
+		t.Fatalf("expected RECOVERED; events: %v", cl.c.Events(20))
+	}
+	res, err = cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 10, NumItems: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ReassignedChunks != 0 || len(res.Timings) != 3 {
+		t.Fatalf("after healing, all 3 workers should complete their chunks: reassigned=%d chunks=%d", res.ReassignedChunks, len(res.Timings))
 	}
 }
 

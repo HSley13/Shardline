@@ -119,7 +119,7 @@ func (c *Coordinator) ControlWorker(name string, ctl *pb.WorkerControl) error {
 	c.mu.Lock()
 	var target *worker
 	for _, w := range c.workers {
-		if w.name == name && w.state != pb.WorkerState_DEAD {
+		if w.name == name && w.open() {
 			target = w
 		}
 	}

@@ -64,6 +64,16 @@ type worker struct {
 
 func (w *worker) close() { w.closeOnce.Do(func() { close(w.done) }) }
 
+// open reports whether the session's stream is still up.
+func (w *worker) open() bool {
+	select {
+	case <-w.done:
+		return false
+	default:
+		return true
+	}
+}
+
 // enqueue queues m for the worker's stream without blocking. It fails if the
 // session has ended or the queue is full (e.g. a frozen worker); the caller
 // then lets the chunk deadline handle it.
@@ -193,7 +203,9 @@ func (c *Coordinator) setStateLocked(w *worker, s pb.WorkerState, why string) []
 		}
 		c.rec.Event(typ, w.name, c.epoch, why)
 		c.log.Warn("worker dead", "worker", w.name, "why", why)
-		w.close() // ends the session; a hung worker that comes back reconnects
+		// A hung worker keeps its (silent) stream: it gets no work while DEAD,
+		// and if its heartbeats resume it recovers on the same session. Closing
+		// the stream would make a merely frozen process reconnect and flap.
 	case pb.WorkerState_ALIVE:
 		c.rec.Event(eventlog.Recovered, w.name, c.epoch, why)
 		c.log.Info("worker recovered", "worker", w.name)
@@ -308,7 +320,7 @@ func (c *Coordinator) supervise(now time.Time) {
 	}
 	sort.Slice(ws, func(i, j int) bool { return ws[i].id < ws[j].id })
 	for _, w := range ws {
-		if w.state == pb.WorkerState_DEAD {
+		if w.state == pb.WorkerState_DEAD && !w.open() {
 			continue
 		}
 		if s := c.det.Evaluate(now, w.status); s != w.state {
@@ -318,6 +330,8 @@ func (c *Coordinator) supervise(now time.Time) {
 				why = "did not reconnect"
 			case s == pb.WorkerState_ALIVE:
 				why = "heartbeats resumed"
+			case w.state == pb.WorkerState_DEAD:
+				continue // still silent: stays DEAD rather than going back to SUSPECTED
 			}
 			sends = append(sends, c.setStateLocked(w, s, why)...)
 		}
