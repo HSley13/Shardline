@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -38,6 +39,24 @@ type Event struct {
 	Details string `json:"details,omitempty"`
 }
 
+// Job summarizes one finished job for the dashboard's latency timeline.
+type Job struct {
+	UnixMs     int64   `json:"unixMs"`
+	ID         uint64  `json:"id"`
+	LatencyMs  float64 `json:"latencyMs"`
+	Epoch      uint64  `json:"epoch"`
+	Reassigned uint32  `json:"reassigned"`
+	OK         bool    `json:"ok"`
+}
+
+// Sample is one second of history for the dashboard's charts.
+type Sample struct {
+	UnixMs    int64              `json:"unixMs"`
+	ItemsPerS map[string]float64 `json:"itemsPerS"`           // ALIVE workers only
+	LatencyMs float64            `json:"latencyMs,omitempty"` // median of jobs finished in this second
+	Failed    int                `json:"failed,omitempty"`    // jobs that failed in this second
+}
+
 type ThroughputRow struct {
 	Worker    string
 	State     string
@@ -55,9 +74,11 @@ type Recorder struct {
 	events, throughput *csv.Writer
 	files              []*os.File
 
-	mu     sync.Mutex
-	recent []Event
-	closed bool
+	mu      sync.Mutex
+	recent  []Event
+	jobs    []Job
+	samples []Sample
+	closed  bool
 }
 
 // New creates dir and the CSV files, and writes config.json from cfg.
@@ -146,6 +167,59 @@ func (r *Recorder) Throughput(rows []ThroughputRow) {
 		}
 		r.throughput.Flush()
 	})
+}
+
+// Job remembers a finished job (memory only; the client writes jobs.csv).
+func (r *Recorder) Job(j Job) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.jobs = append(r.jobs, j)
+	if len(r.jobs) > recentCap {
+		r.jobs = r.jobs[len(r.jobs)-recentCap:]
+	}
+}
+
+// Sample appends one second of history; the latency fields are filled from
+// the jobs that finished since the previous sample.
+func (r *Recorder) Sample(now time.Time, itemsPerS map[string]float64, keep int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := Sample{UnixMs: now.UnixMilli(), ItemsPerS: itemsPerS}
+	since := now.Add(-time.Second).UnixMilli()
+	if n := len(r.samples); n > 0 {
+		since = r.samples[n-1].UnixMs
+	}
+	var lat []float64
+	for i := len(r.jobs) - 1; i >= 0 && r.jobs[i].UnixMs > since; i-- {
+		if r.jobs[i].OK {
+			lat = append(lat, r.jobs[i].LatencyMs)
+		} else {
+			s.Failed++
+		}
+	}
+	if len(lat) > 0 {
+		sort.Float64s(lat)
+		s.LatencyMs = lat[len(lat)/2]
+	}
+	r.samples = append(r.samples, s)
+	if len(r.samples) > keep {
+		r.samples = r.samples[len(r.samples)-keep:]
+	}
+}
+
+// Samples returns the history, oldest first.
+func (r *Recorder) Samples() []Sample {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]Sample(nil), r.samples...)
+}
+
+// RecentJobs returns up to n of the latest jobs, oldest first.
+func (r *Recorder) RecentJobs(n int) []Job {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n = min(n, len(r.jobs))
+	return append([]Job(nil), r.jobs[len(r.jobs)-n:]...)
 }
 
 // Recent returns up to n of the latest events, oldest first.

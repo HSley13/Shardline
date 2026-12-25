@@ -94,6 +94,8 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 	delete(c.jobs, j.id)
 	timings, reassigned := j.timings, j.reassigned
 	c.mu.Unlock()
+	latency := msSince(j.start)
+	c.rec.Job(eventlog.Job{UnixMs: time.Now().UnixMilli(), ID: j.id, LatencyMs: latency, Epoch: j.epoch, Reassigned: reassigned, OK: j.err == nil})
 	if j.err != nil {
 		return nil, status.Error(codes.Aborted, j.err.Error())
 	}
@@ -102,7 +104,7 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 		Checksums:        j.asm.Result(),
 		PlanEpoch:        j.epoch,
 		Timings:          timings,
-		LatencyMs:        msSince(j.start),
+		LatencyMs:        latency,
 		ReassignedChunks: reassigned,
 	}, nil
 }

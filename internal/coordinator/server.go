@@ -48,6 +48,7 @@ func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) erro
 	defer stopLoops()
 	go every(loopCtx, min(500*time.Millisecond, c.cfg.Heartbeat/4), c.supervise)
 	go every(loopCtx, c.cfg.CheckInterval, c.checkDrift)
+	go every(loopCtx, time.Second, c.sample)
 
 	gs := grpc.NewServer(
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 5 * time.Second, PermitWithoutStream: true}),
@@ -61,7 +62,7 @@ func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) erro
 	go func() { errc <- gs.Serve(lis) }()
 	var hs *http.Server
 	if httpLis != nil {
-		hs = &http.Server{Handler: dashboard.Handler(c), ReadHeaderTimeout: 5 * time.Second}
+		hs = &http.Server{Handler: dashboard.Handler(c, dashboard.Options{AdminToken: c.cfg.AdminToken}), ReadHeaderTimeout: 5 * time.Second}
 		go func() {
 			if err := hs.Serve(httpLis); !errors.Is(err, http.ErrServerClosed) {
 				errc <- err

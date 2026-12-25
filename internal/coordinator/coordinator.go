@@ -118,6 +118,28 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 // Events returns up to n of the most recent events, oldest first.
 func (c *Coordinator) Events(n int) []eventlog.Event { return c.rec.Recent(n) }
 
+// Jobs returns up to n of the most recently finished jobs, oldest first.
+func (c *Coordinator) Jobs(n int) []eventlog.Job { return c.rec.RecentJobs(n) }
+
+// History returns the per-second samples behind the dashboard's charts.
+func (c *Coordinator) History() []eventlog.Sample { return c.rec.Samples() }
+
+// historySeconds is how much per-second history the dashboard can show.
+const historySeconds = 180
+
+// sample records one second of chart history.
+func (c *Coordinator) sample(now time.Time) {
+	c.mu.Lock()
+	ips := map[string]float64{}
+	for _, w := range c.workers {
+		if w.state == pb.WorkerState_ALIVE && w.window.Len() > 0 {
+			ips[w.name] = w.window.Mean()
+		}
+	}
+	c.mu.Unlock()
+	c.rec.Sample(now, ips, historySeconds)
+}
+
 func (c *Coordinator) register(h *pb.Hello, host string) *worker {
 	c.mu.Lock()
 	now := time.Now()
