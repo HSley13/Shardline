@@ -1,0 +1,23 @@
+# Build folders
+/build/
+/build-*/
+/out/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+
+# Runtime output
+/logs/
+/results/*
+!/results/final/
+
+# Tooling (never commit)
+graphify-out/
+.claude/
+CLAUDE.md
+
+# macOS
+.DS_Store
