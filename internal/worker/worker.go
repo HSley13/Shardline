@@ -34,6 +34,8 @@ const (
 	maxBackoff = 8 * time.Second
 	// A session that lasted this long resets the back-off.
 	stableSession = 10 * time.Second
+	// On shutdown the coordinator gets this long to acknowledge the half-close.
+	gracefulClose = time.Second
 	maxChunkItems = 1_000_000
 )
 
@@ -54,12 +56,15 @@ type Worker struct {
 	freezeMu sync.Mutex
 	frozen   bool
 	thawed   chan struct{} // closed when a freeze ends
+
+	aborted   chan struct{} // closed by Abort
+	abortOnce sync.Once
 }
 
 // New creates a worker. With cfg.Speed == 0 ("auto") it first benchmarks the
 // kernel for 2 seconds to measure its speed score.
 func New(cfg config.Worker, log *slog.Logger) *Worker {
-	w := &Worker{cfg: cfg, log: log, exit: os.Exit}
+	w := &Worker{cfg: cfg, log: log, exit: os.Exit, aborted: make(chan struct{})}
 	if cfg.Speed > 0 {
 		w.declared, w.emulate = cfg.Speed, 100/cfg.Speed
 	} else {
@@ -75,6 +80,10 @@ func New(cfg config.Worker, log *slog.Logger) *Worker {
 // SetExit replaces os.Exit for the CRASH action (tests use this).
 func (w *Worker) SetExit(f func(code int)) { w.exit = f }
 
+// Abort drops the connection without closing it cleanly and stops Run, as if
+// the process had died. Tests use it to simulate crashes.
+func (w *Worker) Abort() { w.abortOnce.Do(func() { close(w.aborted) }) }
+
 func Run(ctx context.Context, cfg config.Worker, log *slog.Logger) error {
 	return New(cfg, log).Run(ctx)
 }
@@ -85,6 +94,11 @@ func (w *Worker) Run(ctx context.Context) error {
 	for {
 		start := time.Now()
 		err := w.session(ctx)
+		select {
+		case <-w.aborted:
+			return nil
+		default:
+		}
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -114,9 +128,25 @@ func (w *Worker) session(ctx context.Context) error {
 	}
 	defer conn.Close()
 
-	ctx, cancel := context.WithCancel(ctx)
+	parent := ctx
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	stream, err := pb.NewCoordinatorClient(conn).Connect(ctx)
+	// The stream outlives ctx briefly on shutdown so the sender can half-close
+	// it: the coordinator then sees a graceful leave rather than a lost
+	// connection. Abort skips that, like a crash.
+	streamCtx, cancelStream := context.WithCancel(context.WithoutCancel(parent))
+	defer cancelStream()
+	go func() {
+		select {
+		case <-parent.Done():
+			time.AfterFunc(gracefulClose, cancelStream)
+		case <-w.aborted:
+			cancel()
+			cancelStream()
+		case <-streamCtx.Done():
+		}
+	}()
+	stream, err := pb.NewCoordinatorClient(conn).Connect(streamCtx)
 	if err != nil {
 		return err
 	}
@@ -168,6 +198,9 @@ func (w *Worker) session(ctx context.Context) error {
 					return
 				}
 			case <-ctx.Done():
+				if parent.Err() != nil {
+					stream.CloseSend()
+				}
 				return
 			}
 		}

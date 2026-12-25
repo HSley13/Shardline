@@ -1,37 +1,47 @@
 // Package coordinator implements the Shardline coordinator: the worker
-// registry, the shard plan, job dispatch and result assembly.
+// registry, failure detection, the adaptive shard plan, job dispatch and
+// result assembly.
 package coordinator
 
 import (
+	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/HSley13/shardline/internal/config"
+	"github.com/HSley13/shardline/internal/detector"
+	"github.com/HSley13/shardline/internal/eventlog"
+	"github.com/HSley13/shardline/internal/metrics"
+	"github.com/HSley13/shardline/internal/monitor"
 	"github.com/HSley13/shardline/internal/pb"
-	"github.com/HSley13/shardline/internal/scheduler"
 )
 
 type Coordinator struct {
 	pb.UnimplementedCoordinatorServer
 
-	cfg config.Coordinator
-	log *slog.Logger
+	cfg        config.Coordinator
+	log        *slog.Logger
+	det        detector.Config
+	rec        *eventlog.Recorder
+	minSamples int
 
 	// mu guards everything below and the mutable fields of each worker.
 	mu            sync.Mutex
-	workers       map[uint32]*worker // current sessions by worker id
+	workers       map[uint32]*worker // every known session, including SUSPECTED and DEAD
 	nextWorkerID  uint32
 	epoch         uint64             // incremented on every re-plan
-	ratios        map[uint32]float64 // assigned shard ratio per live worker
+	ratios        map[uint32]float64 // assigned shard ratio per ALIVE worker
+	mon           *monitor.Monitor
 	jobs          map[uint64]*job
 	nextJobID     uint64
 	jobsCompleted uint64
 }
 
 // worker is one Connect session. A worker that reconnects gets a new session
-// and a new id; the old session, if still registered, is replaced.
+// and a new id; the old entry is replaced.
 type worker struct {
 	id     uint32
 	name   string
@@ -41,81 +51,181 @@ type worker struct {
 	joined time.Time
 
 	// Guarded by Coordinator.mu.
-	state     pb.WorkerState
-	lastSeen  time.Time
-	itemsPerS float64 // most recent throughput sample
+	state  pb.WorkerState
+	status detector.Status
+	window *metrics.Window // items/s per chunk result
+	drift  float64         // from the last drift check
+	actual float64         // measured share from the last drift check
 
 	send      chan *pb.CoordinatorMessage // drained by the session's sender goroutine
-	done      chan struct{}               // closed when the session ends or is replaced
+	done      chan struct{}               // closed when the session ends
 	closeOnce sync.Once
 }
 
 func (w *worker) close() { w.closeOnce.Do(func() { close(w.done) }) }
 
-// enqueue queues m for the worker's stream; false if the session has ended.
+// open reports whether the session's stream is still up.
+func (w *worker) open() bool {
+	select {
+	case <-w.done:
+		return false
+	default:
+		return true
+	}
+}
+
+// enqueue queues m for the worker's stream without blocking. It fails if the
+// session has ended or the queue is full (e.g. a frozen worker); the caller
+// then lets the chunk deadline handle it.
 func (w *worker) enqueue(m *pb.CoordinatorMessage) bool {
+	select {
+	case <-w.done:
+		return false
+	default:
+	}
 	select {
 	case w.send <- m:
 		return true
-	case <-w.done:
+	default:
 		return false
 	}
 }
 
-func New(cfg config.Coordinator, log *slog.Logger) *Coordinator {
-	return &Coordinator{
-		cfg:     cfg,
-		log:     log,
-		workers: map[uint32]*worker{},
-		ratios:  map[uint32]float64{},
-		jobs:    map[uint64]*job{},
+func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
+	rec, err := eventlog.New(cfg.ResultsDir, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("results directory: %w", err)
 	}
+	return &Coordinator{
+		cfg:        cfg,
+		log:        log,
+		det:        detector.Config{Heartbeat: cfg.Heartbeat, SuspectAfter: cfg.SuspectAfter, DeadAfter: cfg.DeadAfter},
+		rec:        rec,
+		minSamples: max(1, cfg.Window/2),
+		workers:    map[uint32]*worker{},
+		ratios:     map[uint32]float64{},
+		mon: monitor.New(monitor.Config{
+			Threshold:  cfg.DriftThreshold,
+			Hysteresis: cfg.Hysteresis,
+			Cooldown:   cfg.Cooldown,
+			MinShare:   cfg.MinShare,
+			MinSamples: max(1, cfg.Window/2),
+		}),
+		jobs: map[uint64]*job{},
+	}, nil
 }
+
+// Events returns up to n of the most recent events, oldest first.
+func (c *Coordinator) Events(n int) []eventlog.Event { return c.rec.Recent(n) }
 
 func (c *Coordinator) register(h *pb.Hello, host string) *worker {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, old := range c.workers {
-		if old.name == h.Name {
-			c.log.Info("replacing stale session", "worker", old.name, "old_id", old.id)
-			c.removeLocked(old, "replaced")
-		}
-	}
-	c.nextWorkerID++
 	now := time.Now()
 	w := &worker{
-		id:       c.nextWorkerID,
-		name:     h.Name,
-		host:     host,
-		cores:    h.Cores,
-		speed:    h.SpeedScore,
-		joined:   now,
-		state:    pb.WorkerState_ALIVE,
-		lastSeen: now,
-		send:     make(chan *pb.CoordinatorMessage, 64),
-		done:     make(chan struct{}),
+		name:   h.Name,
+		host:   host,
+		cores:  h.Cores,
+		speed:  h.SpeedScore,
+		joined: now,
+		state:  pb.WorkerState_ALIVE,
+		status: detector.Status{LastSeen: now},
+		window: metrics.NewWindow(c.cfg.Window),
+		send:   make(chan *pb.CoordinatorMessage, 64),
+		done:   make(chan struct{}),
 	}
+	c.nextWorkerID++
+	w.id = c.nextWorkerID
 	c.workers[w.id] = w
+
+	// A same-name entry is a previous session of this worker (a rejoin after a
+	// crash, or a reconnect the detector has not noticed yet). Its unfinished
+	// chunks move to the live workers, which now include the new session.
+	var sends []outgoing
+	for _, old := range c.workers {
+		if old != w && old.name == h.Name {
+			if old.state == pb.WorkerState_ALIVE {
+				sends = append(sends, c.reassignWorkerLocked(old, "replaced by reconnect")...)
+			}
+			old.close()
+			delete(c.workers, old.id)
+		}
+	}
 	c.log.Info("worker joined", "worker", w.name, "id", w.id, "host", host, "speed", w.speed, "cores", w.cores)
+	c.rec.Event(eventlog.WorkerJoined, w.name, c.epoch, fmt.Sprintf("id=%d host=%s speed=%g cores=%d", w.id, host, w.speed, w.cores))
 	c.replanLocked("WORKER_JOINED")
+	c.mu.Unlock()
+	c.dispatch(sends)
 	return w
 }
 
-func (c *Coordinator) unregister(w *worker, reason string) {
+// sessionEnded handles a stream that ended on the worker's side: a clean
+// close is a graceful leave (DEAD at once), anything else a lost connection
+// (SUSPECTED until it reconnects or the detector declares it DEAD).
+func (c *Coordinator) sessionEnded(w *worker, graceful bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.removeLocked(w, reason)
-}
-
-func (c *Coordinator) removeLocked(w *worker, reason string) {
-	if c.workers[w.id] != w {
+	if c.workers[w.id] != w || w.state == pb.WorkerState_DEAD {
+		c.mu.Unlock()
 		return
 	}
-	delete(c.workers, w.id)
 	w.close()
-	c.log.Info("worker left", "worker", w.name, "id", w.id, "reason", reason)
-	c.workerLostLocked(w)
-	c.replanLocked(reason)
+	var sends []outgoing
+	if graceful {
+		sends = c.setStateLocked(w, pb.WorkerState_DEAD, "left")
+	} else {
+		w.status.Disconnected, w.status.DisconnectedAt = true, time.Now()
+		sends = c.setStateLocked(w, pb.WorkerState_SUSPECTED, "connection lost")
+	}
+	c.mu.Unlock()
+	c.dispatch(sends)
+}
+
+// setStateLocked moves w to state s, records the event, moves its unfinished
+// chunks when it stops being ALIVE and re-plans. It returns the chunk
+// messages to send once the lock is released.
+func (c *Coordinator) setStateLocked(w *worker, s pb.WorkerState, why string) []outgoing {
+	prev := w.state
+	if prev == s {
+		return nil
+	}
+	w.state = s
+	var sends []outgoing
+	if prev == pb.WorkerState_ALIVE {
+		sends = c.reassignWorkerLocked(w, why)
+	}
+	switch s {
+	case pb.WorkerState_SUSPECTED:
+		c.rec.Event(eventlog.Suspected, w.name, c.epoch, why)
+		c.log.Warn("worker suspected", "worker", w.name, "why", why)
+	case pb.WorkerState_DEAD:
+		typ := eventlog.Dead
+		if why == "left" {
+			typ = eventlog.WorkerLeft
+		}
+		c.rec.Event(typ, w.name, c.epoch, why)
+		c.log.Warn("worker dead", "worker", w.name, "why", why)
+		// A hung worker keeps its (silent) stream: it gets no work while DEAD,
+		// and if its heartbeats resume it recovers on the same session. Closing
+		// the stream would make a merely frozen process reconnect and flap.
+	case pb.WorkerState_ALIVE:
+		c.rec.Event(eventlog.Recovered, w.name, c.epoch, why)
+		c.log.Info("worker recovered", "worker", w.name)
+	}
+	// Leaving or (re)entering ALIVE changes the plan; SUSPECTED → DEAD does not.
+	if prev == pb.WorkerState_ALIVE || s == pb.WorkerState_ALIVE {
+		c.replanLocked(eventTypeFor(s, why))
+	}
+	return sends
+}
+
+func eventTypeFor(s pb.WorkerState, why string) string {
+	switch {
+	case s == pb.WorkerState_ALIVE:
+		return eventlog.Recovered
+	case s == pb.WorkerState_DEAD && why == "left":
+		return eventlog.WorkerLeft
+	default:
+		return s.String()
+	}
 }
 
 // liveLocked returns the ALIVE workers ordered by id.
@@ -130,69 +240,179 @@ func (c *Coordinator) liveLocked() []*worker {
 	return live
 }
 
-// replanLocked recomputes shard ratios from the declared speed scores of the
-// live workers and starts a new plan epoch.
+// throughputLocked is a worker's measured throughput, or — before it has
+// enough samples — its declared speed scaled to the cluster's measured rate
+// (README §4.3). The second result reports whether the value was measured.
+func (c *Coordinator) throughputLocked(w *worker) (float64, bool) {
+	if w.window.Len() >= c.minSamples {
+		return w.window.Mean(), true
+	}
+	var sumT, sumS float64
+	for _, o := range c.workers {
+		if o.state == pb.WorkerState_ALIVE && o.window.Len() >= c.minSamples {
+			sumT += o.window.Mean()
+			sumS += o.speed
+		}
+	}
+	if sumS == 0 {
+		return 0, false
+	}
+	return w.speed * sumT / sumS, false
+}
+
+// replanLocked recomputes the ratios after a membership change. The static
+// baseline uses declared speeds; adaptive mode uses measured throughput where
+// it is known. Membership changes skip hysteresis and cooldown.
 func (c *Coordinator) replanLocked(reason string) {
 	live := c.liveLocked()
-	speeds := make([]float64, len(live))
-	for i, w := range live {
-		speeds[i] = w.speed
+	weights := make(map[uint32]float64, len(live))
+	for _, w := range live {
+		weights[w.id] = w.speed
 	}
-	ratios := scheduler.Normalize(speeds)
-	c.ratios = make(map[uint32]float64, len(live))
-	attrs := []any{"epoch", c.epoch + 1, "reason", reason}
-	for i, w := range live {
-		c.ratios[w.id] = ratios[i]
-		attrs = append(attrs, w.name, roundPct(ratios[i]))
+	if c.cfg.Adaptive {
+		// Once anything has been measured, every worker gets a value in
+		// items/s (measured or scaled), so the units never mix; before that,
+		// throughputLocked returns 0 and the declared speeds stand.
+		for _, w := range live {
+			if t, _ := c.throughputLocked(w); t > 0 {
+				weights[w.id] = t
+			}
+		}
 	}
+	c.mon.ResetStreak()
+	c.applyRatiosLocked(monitor.ApplyFloor(weights, c.cfg.MinShare), reason)
+}
+
+// applyRatiosLocked installs new ratios, starts a new plan epoch and records
+// a RESHARD event listing every live worker's old → new share.
+func (c *Coordinator) applyRatiosLocked(ratios map[uint32]float64, reason string) {
+	old := c.ratios
+	c.ratios = ratios
 	c.epoch++
+	var parts []string
+	attrs := []any{"epoch", c.epoch, "reason", reason}
+	for _, w := range c.liveLocked() {
+		part := fmt.Sprintf("%s:%.1f→%.1f", w.name, 100*old[w.id], 100*ratios[w.id])
+		if reason == "DRIFT" {
+			part += fmt.Sprintf("(drift %.2f)", w.drift)
+		}
+		parts = append(parts, part)
+		attrs = append(attrs, w.name, pct(ratios[w.id]))
+	}
+	c.rec.Event(eventlog.Reshard, "", c.epoch, "reason="+reason+" "+strings.Join(parts, " "))
 	c.log.Info("re-plan", attrs...)
 }
 
-func (c *Coordinator) heartbeat(w *worker, hb *pb.Heartbeat) {
+func (c *Coordinator) heartbeat(w *worker) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	w.lastSeen = time.Now()
-	if hb.RecentItemsPerS > 0 {
-		w.itemsPerS = hb.RecentItemsPerS
+	w.status.LastSeen = time.Now()
+}
+
+// supervise runs the failure detector over every session and reassigns
+// chunks whose deadline has passed.
+func (c *Coordinator) supervise(now time.Time) {
+	c.mu.Lock()
+	var sends []outgoing
+	ws := make([]*worker, 0, len(c.workers))
+	for _, w := range c.workers {
+		ws = append(ws, w)
 	}
+	sort.Slice(ws, func(i, j int) bool { return ws[i].id < ws[j].id })
+	for _, w := range ws {
+		if w.state == pb.WorkerState_DEAD && !w.open() {
+			continue
+		}
+		if s := c.det.Evaluate(now, w.status); s != w.state {
+			why := "missed heartbeats"
+			switch {
+			case w.status.Disconnected:
+				why = "did not reconnect"
+			case s == pb.WorkerState_ALIVE:
+				why = "heartbeats resumed"
+			case w.state == pb.WorkerState_DEAD:
+				continue // still silent: stays DEAD rather than going back to SUSPECTED
+			}
+			sends = append(sends, c.setStateLocked(w, s, why)...)
+		}
+	}
+	for _, j := range c.jobs {
+		for key, p := range j.pending {
+			if now.After(p.deadline) {
+				sends = append(sends, c.reassignChunkLocked(j, key, p, "deadline missed")...)
+			}
+		}
+	}
+	c.mu.Unlock()
+	c.dispatch(sends)
+}
+
+// checkDrift compares measured and assigned shares, records throughput.csv
+// and, in adaptive mode, re-shards when the monitor says so.
+func (c *Coordinator) checkDrift(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	live := c.liveLocked()
+	in := make([]monitor.Input, len(live))
+	for i, w := range live {
+		in[i] = monitor.Input{ID: w.id, Assigned: c.ratios[w.id], Throughput: w.window.Mean(), Samples: w.window.Len()}
+	}
+	d := c.mon.Check(now, in)
+
+	var rows []eventlog.ThroughputRow
+	for _, w := range c.sortedLocked() {
+		w.drift, w.actual = d.Drift[w.id], d.Actual[w.id]
+		if w.state == pb.WorkerState_DEAD {
+			continue
+		}
+		rows = append(rows, eventlog.ThroughputRow{
+			Worker:    w.name,
+			State:     w.state.String(),
+			ItemsPerS: w.window.Mean(),
+			Assigned:  c.ratios[w.id],
+			Actual:    w.actual,
+			Drift:     w.drift,
+		})
+	}
+	c.rec.Throughput(rows)
+	if d.Reshard && c.cfg.Adaptive {
+		c.applyRatiosLocked(d.NewRatios, "DRIFT")
+	}
+}
+
+func (c *Coordinator) sortedLocked() []*worker {
+	ws := make([]*worker, 0, len(c.workers))
+	for _, w := range c.workers {
+		ws = append(ws, w)
+	}
+	sort.Slice(ws, func(i, j int) bool { return ws[i].id < ws[j].id })
+	return ws
 }
 
 // State returns a snapshot of the cluster for GetState and the dashboard.
 func (c *Coordinator) State() *pb.ClusterState {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	ws := make([]*worker, 0, len(c.workers))
-	var total float64
-	for _, w := range c.workers {
-		ws = append(ws, w)
-		if w.state == pb.WorkerState_ALIVE {
-			total += w.itemsPerS
-		}
-	}
-	sort.Slice(ws, func(i, j int) bool { return ws[i].id < ws[j].id })
 	st := &pb.ClusterState{
 		PlanEpoch:     c.epoch,
 		JobsCompleted: c.jobsCompleted,
 		Adaptive:      c.cfg.Adaptive,
 	}
-	for _, w := range ws {
-		info := &pb.WorkerInfo{
+	for _, w := range c.sortedLocked() {
+		st.Workers = append(st.Workers, &pb.WorkerInfo{
 			WorkerId:      w.id,
 			Name:          w.name,
 			Host:          w.host,
 			State:         w.state,
 			SpeedScore:    w.speed,
 			AssignedRatio: c.ratios[w.id],
-			ItemsPerS:     w.itemsPerS,
+			ActualRatio:   w.actual,
+			ItemsPerS:     w.window.Mean(),
+			Drift:         w.drift,
 			Cores:         w.cores,
-		}
-		if total > 0 && w.state == pb.WorkerState_ALIVE {
-			info.ActualRatio = w.itemsPerS / total
-		}
-		st.Workers = append(st.Workers, info)
+		})
 	}
 	return st
 }
 
-func roundPct(r float64) float64 { return float64(int(r*1000+0.5)) / 10 }
+func pct(r float64) float64 { return float64(int(r*1000+0.5)) / 10 }

@@ -36,16 +36,20 @@ func Run(ctx context.Context, cfg config.Local, log *slog.Logger) error {
 	}
 	l := &launcher{exe: exe, cfg: cfg, log: log, out: &syncWriter{w: os.Stderr}}
 
+	// Workers and the client stop first, so they leave the coordinator
+	// cleanly; the coordinator stops last.
+	coordCtx, stopCoord := context.WithCancel(context.WithoutCancel(ctx))
 	ctx, cancel := context.WithCancel(ctx)
-	var wg sync.WaitGroup
-	// Cancelling ctx interrupts every child; then wait for them to exit.
+	var wg, coordWG sync.WaitGroup
 	defer func() {
 		cancel()
 		wg.Wait()
+		stopCoord()
+		coordWG.Wait()
 	}()
 
 	coordDone := make(chan error, 1)
-	coord := l.command(ctx, "coordinator", "coordinator",
+	coord := l.command(coordCtx, "coordinator", "coordinator",
 		"--listen", cfg.ListenAddr,
 		"--dashboard", cfg.DashboardAddr,
 		"--results", cfg.ResultsDir,
@@ -53,7 +57,7 @@ func Run(ctx context.Context, cfg config.Local, log *slog.Logger) error {
 	if err := coord.Start(); err != nil {
 		return err
 	}
-	wg.Go(func() { coordDone <- coord.Wait() })
+	coordWG.Go(func() { coordDone <- coord.Wait() })
 	if err := waitListening(ctx, cfg.ListenAddr, coordDone); err != nil {
 		return err
 	}
