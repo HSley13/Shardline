@@ -50,3 +50,50 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: false
+
+  # Runs the grader launchers for real in binary mode on every OS.
+  launcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      SHARDLINE_NO_BROWSER: "1"
+      SHARDLINE_PORT: "8099"
+      SHARDLINE_GRPC_PORT: "50099"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: shellcheck
+        if: runner.os == 'Linux'
+        run: shellcheck -s sh shardline.sh
+      - name: shardline.sh local + stop
+        if: runner.os != 'Windows'
+        run: |
+          make build
+          sh ./shardline.sh local --binary
+          sleep 15
+          curl -fs localhost:8099/api/state | grep -q '"jobsCompleted"'
+          sh ./shardline.sh stop --binary
+      - name: shardline.ps1 local + stop
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          go build -o bin/shardline.exe ./cmd/shardline
+          ./shardline.ps1 local --binary
+          Start-Sleep -Seconds 15
+          $s = Invoke-RestMethod http://localhost:8099/api/state
+          if ($s.state.jobsCompleted -lt 1) { throw "no jobs completed" }
+          ./shardline.ps1 stop --binary
+      - name: shardline.ps1 on Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          ./shardline.ps1 local --binary
+          Start-Sleep -Seconds 10
+          Invoke-WebRequest -UseBasicParsing http://localhost:8099/api/state | Out-Null
+          ./shardline.ps1 stop --binary
+

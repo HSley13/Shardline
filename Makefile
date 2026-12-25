@@ -5,7 +5,7 @@ LDFLAGS  := -s -w -X main.version=$(VERSION)
 PLATFORMS := darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64
 GOBIN    := $(shell go env GOPATH)/bin
 
-.PHONY: all build test run proto dist docker clean
+.PHONY: all build test run proto dist docker image-tar clean
 
 all: build
 
@@ -37,6 +37,15 @@ dist:
 
 docker:
 	docker build -t shardline:local .
+
+# Offline fallback for the hand-in: one image tarball per architecture, tagged
+# the way docker-compose.yml expects (./shardline.sh --offline loads it).
+image-tar:
+	@for a in amd64 arm64; do \
+		docker buildx build --platform linux/$$a --build-arg VERSION=$(VERSION) \
+			-t ghcr.io/hsley13/shardline:$(patsubst v%,%,$(VERSION)) \
+			-o type=docker,dest=shardline-image-$$a.tar . || exit 1; \
+	done
 
 clean:
 	rm -rf bin dist
