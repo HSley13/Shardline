@@ -57,6 +57,7 @@ type Recorder struct {
 
 	mu     sync.Mutex
 	recent []Event
+	closed bool
 }
 
 // New creates dir and the CSV files, and writes config.json from cfg.
@@ -102,9 +103,14 @@ func (r *Recorder) writer() {
 	}
 }
 
-// enqueue schedules a write; if the writer has fallen far behind, the write
-// is dropped rather than blocking the coordinator.
+// enqueue schedules a write. If the writer has fallen far behind, or the
+// recorder is closed, the write is dropped rather than blocking or panicking.
 func (r *Recorder) enqueue(f func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
 	select {
 	case r.queue <- f:
 	default:
@@ -154,7 +160,14 @@ func (r *Recorder) Recent(n int) []Event {
 
 // Close flushes pending writes and closes the files.
 func (r *Recorder) Close() {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
+	r.closed = true
 	close(r.queue)
+	r.mu.Unlock()
 	<-r.done
 	r.closeFiles()
 }

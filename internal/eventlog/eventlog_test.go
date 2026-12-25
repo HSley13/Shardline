@@ -62,3 +62,14 @@ func TestRecentKeepsLatest(t *testing.T) {
 		t.Fatalf("recent buffer should be capped at %d", recentCap)
 	}
 }
+
+func TestWritesAfterCloseAreIgnored(t *testing.T) {
+	r, err := New(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	r.Event(Dead, "w", 1, "") // must not panic
+	r.Throughput(nil)
+	r.Close() // idempotent
+}
