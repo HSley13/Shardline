@@ -33,8 +33,6 @@ func (c *Coordinator) Connect(stream pb.Coordinator_ConnectServer) error {
 	}
 
 	w := c.register(hello, host)
-	reason := "WORKER_LEFT"
-	defer func() { c.unregister(w, reason) }()
 
 	// The channel is fresh and buffered, so this cannot block.
 	w.send <- &pb.CoordinatorMessage{Msg: &pb.CoordinatorMessage_Welcome{Welcome: &pb.Welcome{
@@ -70,7 +68,7 @@ func (c *Coordinator) Connect(stream pb.Coordinator_ConnectServer) error {
 			}
 			switch msg := m.Msg.(type) {
 			case *pb.WorkerMessage_Heartbeat:
-				c.heartbeat(w, msg.Heartbeat)
+				c.heartbeat(w)
 			case *pb.WorkerMessage_Result:
 				c.deliver(w, msg.Result)
 			}
@@ -79,16 +77,20 @@ func (c *Coordinator) Connect(stream pb.Coordinator_ConnectServer) error {
 
 	select {
 	case err := <-recvErr:
-		if errors.Is(err, io.EOF) {
+		// A clean close (io.EOF) is a graceful leave; anything else means the
+		// connection was lost, which may be a crash.
+		graceful := errors.Is(err, io.EOF)
+		c.sessionEnded(w, graceful)
+		if graceful {
 			return nil
 		}
-		reason = "WORKER_LOST"
 		return err
 	case err := <-sendErr:
-		reason = "WORKER_LOST"
+		c.sessionEnded(w, false)
 		return err
 	case <-w.done:
-		return status.Error(codes.Aborted, "session replaced by a newer connection")
+		// Replaced by a reconnect, or declared DEAD by the failure detector.
+		return status.Error(codes.Aborted, "session closed by the coordinator")
 	}
 }
 

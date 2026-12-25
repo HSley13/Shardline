@@ -29,17 +29,32 @@ func Run(ctx context.Context, cfg config.Coordinator, log *slog.Logger) error {
 		lis.Close()
 		return err
 	}
-	log.Info("coordinator listening", "grpc", lis.Addr().String(), "dashboard", "http://"+httpLis.Addr().String())
-	return New(cfg, log).Serve(ctx, lis, httpLis)
+	c, err := New(cfg, log)
+	if err != nil {
+		lis.Close()
+		httpLis.Close()
+		return err
+	}
+	log.Info("coordinator listening", "grpc", lis.Addr().String(), "dashboard", "http://"+httpLis.Addr().String(),
+		"adaptive", cfg.Adaptive, "results", cfg.ResultsDir)
+	return c.Serve(ctx, lis, httpLis)
 }
 
-// Serve runs the gRPC service on lis and, if httpLis is not nil, the
-// dashboard on httpLis, until ctx ends.
+// Serve runs the gRPC service on lis, the dashboard on httpLis (if not nil)
+// and the supervision and drift-check loops, until ctx ends.
 func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) error {
-	gs := grpc.NewServer(grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
-		MinTime:             5 * time.Second,
-		PermitWithoutStream: true,
-	}))
+	defer c.rec.Close()
+	loopCtx, stopLoops := context.WithCancel(ctx)
+	defer stopLoops()
+	go every(loopCtx, min(500*time.Millisecond, c.cfg.Heartbeat/4), c.supervise)
+	go every(loopCtx, c.cfg.CheckInterval, c.checkDrift)
+
+	gs := grpc.NewServer(
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 5 * time.Second, PermitWithoutStream: true}),
+		// Stop then waits for stream handlers, which record events on the way
+		// out, before the recorder is closed.
+		grpc.WaitForHandlers(true),
+	)
 	pb.RegisterCoordinatorServer(gs, c)
 
 	errc := make(chan error, 2)
@@ -69,6 +84,19 @@ func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) erro
 	return err
 }
 
+func every(ctx context.Context, d time.Duration, f func(time.Time)) {
+	t := time.NewTicker(d)
+	defer t.Stop()
+	for {
+		select {
+		case now := <-t.C:
+			f(now)
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 func (c *Coordinator) GetState(context.Context, *pb.Empty) (*pb.ClusterState, error) {
 	return c.State(), nil
 }
@@ -91,7 +119,7 @@ func (c *Coordinator) ControlWorker(name string, ctl *pb.WorkerControl) error {
 	c.mu.Lock()
 	var target *worker
 	for _, w := range c.workers {
-		if w.name == name {
+		if w.name == name && w.state != pb.WorkerState_DEAD {
 			target = w
 		}
 	}
