@@ -73,3 +73,18 @@ func TestInvalidValuesRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLocal(t *testing.T) {
+	l, err := ParseLocal([]string{"--workers", "a:100, b:auto"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Workers) != 2 || l.Workers[1] != (WorkerSpec{"b", "auto"}) {
+		t.Fatalf("workers = %+v", l.Workers)
+	}
+	for _, bad := range []string{"a", "a:0", "a:1,a:2", "a:fast"} {
+		if _, err := ParseLocal([]string{"--workers", bad}, io.Discard); err == nil {
+			t.Errorf("--workers %q: expected an error", bad)
+		}
+	}
+}

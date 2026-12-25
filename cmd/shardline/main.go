@@ -2,13 +2,21 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 
+	"github.com/HSley13/shardline/internal/client"
 	"github.com/HSley13/shardline/internal/config"
+	"github.com/HSley13/shardline/internal/coordinator"
+	"github.com/HSley13/shardline/internal/launcher"
+	"github.com/HSley13/shardline/internal/worker"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -24,14 +32,16 @@ Commands:
   worker        run a worker that dials out to a coordinator
   client        submit jobs and verify results
   local         run a whole cluster on this machine (coordinator, workers, client)
-  ctl           fault injection: slow | freeze | crash | heal a worker
+  ctl           fault injection: slow | freeze | crash | heal a worker, or show state
   version       print the version
 
 Run "shardline <command> -h" for the flags of a command.
 `
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		if !errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(os.Stderr, "shardline:", err)
 		}
@@ -39,33 +49,41 @@ func main() {
 	}
 }
 
-func run(args []string, stdout, stderr io.Writer) error {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return errors.New("missing command")
 	}
 	cmd, rest := args[0], args[1:]
+	log := slog.New(slog.NewTextHandler(stderr, nil)).With("role", cmd)
 	switch cmd {
 	case "coordinator":
 		cfg, err := config.ParseCoordinator(rest, stderr)
 		if err != nil {
 			return err
 		}
-		return notYet(stdout, cmd, cfg)
+		return coordinator.Run(ctx, cfg, log)
 	case "worker":
 		cfg, err := config.ParseWorker(rest, stderr)
 		if err != nil {
 			return err
 		}
-		return notYet(stdout, cmd, cfg)
+		worker.Version = version
+		return worker.Run(ctx, cfg, log)
 	case "client":
 		cfg, err := config.ParseClient(rest, stderr)
 		if err != nil {
 			return err
 		}
-		return notYet(stdout, cmd, cfg)
-	case "local", "ctl":
-		return notYet(stdout, cmd, rest)
+		return client.Run(ctx, cfg, log)
+	case "local":
+		cfg, err := config.ParseLocal(rest, stderr)
+		if err != nil {
+			return err
+		}
+		return launcher.Run(ctx, cfg, log)
+	case "ctl":
+		return client.Ctl(ctx, rest, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "shardline", version)
 		return nil
@@ -76,10 +94,4 @@ func run(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprint(stderr, usage)
 		return fmt.Errorf("unknown command %q", cmd)
 	}
-}
-
-// notYet stands in for roles that later phases implement (README §18).
-func notYet(w io.Writer, cmd string, cfg any) error {
-	fmt.Fprintf(w, "%s: parsed config %+v\n", cmd, cfg)
-	return fmt.Errorf("%s is not implemented yet", cmd)
 }
