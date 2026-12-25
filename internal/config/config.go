@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -177,4 +178,67 @@ func hostname() string {
 
 func defaultResultsDir() string {
 	return "results/" + time.Now().Format("20060102-150405")
+}
+
+// Local configures "shardline local": a whole cluster as child processes.
+type Local struct {
+	Workers       []WorkerSpec
+	Jobs          int
+	Items         int
+	ListenAddr    string
+	DashboardAddr string
+	RestartAfter  time.Duration // restart a crashed worker after this long (0 = never)
+	ResultsDir    string
+	Adaptive      bool
+}
+
+type WorkerSpec struct {
+	Name  string
+	Speed string
+}
+
+func ParseLocal(args []string, out io.Writer) (Local, error) {
+	var l Local
+	fs := NewFlagSet("local", out)
+	workers := fs.String("workers", "LOCAL_WORKERS", "fast:100,medium:60,slow:25,tiny:10", "comma-separated name:speed list")
+	jobs := fs.Int("jobs", "JOBS", 0, "jobs for the client to submit (0 = forever)")
+	items := fs.Int("items", "ITEMS", 1000, "items per job")
+	listen := fs.String("listen", "LISTEN_ADDR", "127.0.0.1:50051", "coordinator gRPC address")
+	dash := fs.String("dashboard", "DASHBOARD_ADDR", "127.0.0.1:8080", "dashboard address")
+	restart := fs.Duration("restart-after", "RESTART_AFTER", 15*time.Second, "restart a crashed worker after this long (0 = never)")
+	results := fs.String("results", "RESULTS_DIR", defaultResultsDir(), "directory for CSV metrics")
+	adaptive := fs.Bool("adaptive", "ADAPTIVE", true, "re-shard on throughput drift (false = static baseline)")
+	if err := fs.Parse(args); err != nil {
+		return l, err
+	}
+	l = Local{
+		Jobs:          *jobs,
+		Items:         *items,
+		ListenAddr:    *listen,
+		DashboardAddr: *dash,
+		RestartAfter:  *restart,
+		ResultsDir:    *results,
+		Adaptive:      *adaptive,
+	}
+	seen := map[string]bool{}
+	for _, part := range strings.Split(*workers, ",") {
+		name, speed, ok := strings.Cut(strings.TrimSpace(part), ":")
+		if !ok || name == "" || speed == "" {
+			return l, fmt.Errorf("worker %q: want name:speed", part)
+		}
+		if seen[name] {
+			return l, fmt.Errorf("duplicate worker name %q", name)
+		}
+		seen[name] = true
+		if speed != "auto" {
+			if s, err := strconv.ParseFloat(speed, 64); err != nil || s <= 0 || s > 100 {
+				return l, fmt.Errorf("worker %q: speed must be in (0, 100] or auto", name)
+			}
+		}
+		l.Workers = append(l.Workers, WorkerSpec{Name: name, Speed: speed})
+	}
+	if l.Jobs < 0 || l.Items < 1 {
+		return l, fmt.Errorf("jobs must be ≥ 0 and items ≥ 1")
+	}
+	return l, nil
 }

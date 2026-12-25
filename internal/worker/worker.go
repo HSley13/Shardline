@@ -1,0 +1,314 @@
+// Package worker implements a Shardline worker. It dials out to the
+// coordinator, keeps one Connect stream open, computes the chunks it receives
+// and reconnects with exponential back-off whenever the stream breaks.
+package worker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"os"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
+
+	"github.com/HSley13/shardline/internal/config"
+	"github.com/HSley13/shardline/internal/kernel"
+	"github.com/HSley13/shardline/internal/pb"
+)
+
+// Version is reported to the coordinator in Hello; set by main.
+var Version = "dev"
+
+const (
+	minBackoff = 500 * time.Millisecond
+	maxBackoff = 8 * time.Second
+	// A session that lasted this long resets the back-off.
+	stableSession = 10 * time.Second
+	maxChunkItems = 1_000_000
+)
+
+// ErrRejected means the coordinator refused this worker (e.g. a bad join
+// token); retrying cannot help.
+var ErrRejected = errors.New("rejected by coordinator")
+
+type Worker struct {
+	cfg      config.Worker
+	log      *slog.Logger
+	declared float64 // speed_score reported to the coordinator
+	emulate  float64 // work multiplier for an emulated speed (1 when measured)
+	exit     func(code int)
+
+	slow      atomic.Uint64 // float64 bits of the SLOW factor (1 = normal)
+	recentIPS atomic.Uint64 // float64 bits of the last chunk's items/s
+
+	freezeMu sync.Mutex
+	frozen   bool
+	thawed   chan struct{} // closed when a freeze ends
+}
+
+// New creates a worker. With cfg.Speed == 0 ("auto") it first benchmarks the
+// kernel for 2 seconds to measure its speed score.
+func New(cfg config.Worker, log *slog.Logger) *Worker {
+	w := &Worker{cfg: cfg, log: log, exit: os.Exit}
+	if cfg.Speed > 0 {
+		w.declared, w.emulate = cfg.Speed, 100/cfg.Speed
+	} else {
+		ips := kernel.Benchmark(kernel.Default, 2*time.Second)
+		w.declared = math.Round(min(max(100*ips/kernel.RefItemsPerSecond, 1), 1000))
+		w.emulate = 1
+		log.Info("measured speed", "items_per_s", math.Round(ips), "speed_score", w.declared)
+	}
+	w.slow.Store(math.Float64bits(1))
+	return w
+}
+
+// SetExit replaces os.Exit for the CRASH action (tests use this).
+func (w *Worker) SetExit(f func(code int)) { w.exit = f }
+
+func Run(ctx context.Context, cfg config.Worker, log *slog.Logger) error {
+	return New(cfg, log).Run(ctx)
+}
+
+// Run keeps a session with the coordinator open until ctx ends.
+func (w *Worker) Run(ctx context.Context) error {
+	backoff := minBackoff
+	for {
+		start := time.Now()
+		err := w.session(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if errors.Is(err, ErrRejected) {
+			return err
+		}
+		if time.Since(start) > stableSession {
+			backoff = minBackoff
+		}
+		w.log.Warn("disconnected from coordinator; retrying", "err", err, "in", backoff)
+		select {
+		case <-time.After(backoff):
+		case <-ctx.Done():
+			return nil
+		}
+		backoff = min(backoff*2, maxBackoff)
+	}
+}
+
+func (w *Worker) session(ctx context.Context) error {
+	conn, err := grpc.NewClient(w.cfg.CoordinatorAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 10 * time.Second, Timeout: 5 * time.Second, PermitWithoutStream: true}),
+	)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := pb.NewCoordinatorClient(conn).Connect(ctx)
+	if err != nil {
+		return err
+	}
+	host, _ := os.Hostname()
+	err = stream.Send(&pb.WorkerMessage{Msg: &pb.WorkerMessage_Hello{Hello: &pb.Hello{
+		Name:       w.cfg.Name,
+		Cores:      uint32(runtime.NumCPU()),
+		SpeedScore: w.declared,
+		JoinToken:  w.cfg.JoinToken,
+		Version:    Version,
+		Host:       host,
+	}}})
+	if err != nil {
+		return err
+	}
+	first, err := stream.Recv()
+	if err != nil {
+		if c := status.Code(err); c == codes.PermissionDenied || c == codes.InvalidArgument {
+			return fmt.Errorf("%w: %v", ErrRejected, status.Convert(err).Message())
+		}
+		return err
+	}
+	welcome := first.GetWelcome()
+	if welcome == nil {
+		return errors.New("coordinator did not answer with Welcome")
+	}
+	heartbeat := time.Duration(welcome.HeartbeatMs) * time.Millisecond
+	if heartbeat <= 0 {
+		heartbeat = 2 * time.Second
+	}
+	w.log.Info("joined cluster", "worker_id", welcome.WorkerId, "coordinator", w.cfg.CoordinatorAddr, "speed", w.declared)
+
+	out := make(chan *pb.WorkerMessage, 64)
+	chunks := make(chan *pb.Chunk, 64)
+	send := func(m *pb.WorkerMessage) {
+		select {
+		case out <- m:
+		case <-ctx.Done():
+		}
+	}
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case m := <-out:
+				if err := stream.Send(m); err != nil {
+					cancel()
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	})
+	wg.Go(func() {
+		t := time.NewTicker(heartbeat)
+		defer t.Stop()
+		var seq uint64
+		for {
+			select {
+			case <-t.C:
+				if w.isFrozen() {
+					continue
+				}
+				seq++
+				send(&pb.WorkerMessage{Msg: &pb.WorkerMessage_Heartbeat{Heartbeat: &pb.Heartbeat{
+					Seq:             seq,
+					RecentItemsPerS: math.Float64frombits(w.recentIPS.Load()),
+				}}})
+			case <-ctx.Done():
+				return
+			}
+		}
+	})
+	for range w.cfg.Threads {
+		wg.Go(func() {
+			p := kernel.NewProcessor(kernel.Default)
+			for {
+				select {
+				case ch := <-chunks:
+					if r := w.process(ctx, p, ch); r != nil {
+						send(r)
+					}
+				case <-ctx.Done():
+					return
+				}
+			}
+		})
+	}
+
+	for {
+		m, err := stream.Recv()
+		if err != nil {
+			cancel()
+			wg.Wait()
+			return err
+		}
+		switch msg := m.Msg.(type) {
+		case *pb.CoordinatorMessage_Chunk:
+			select {
+			case chunks <- msg.Chunk:
+			case <-ctx.Done():
+			}
+		case *pb.CoordinatorMessage_Control:
+			w.control(msg.Control)
+		}
+	}
+}
+
+func (w *Worker) process(ctx context.Context, p *kernel.Processor, ch *pb.Chunk) *pb.WorkerMessage {
+	if ch.End < ch.Begin || ch.End-ch.Begin > maxChunkItems {
+		w.log.Warn("ignoring malformed chunk", "job", ch.JobId, "begin", ch.Begin, "end", ch.End)
+		return nil
+	}
+	if !w.waitThawed(ctx) {
+		return nil
+	}
+	n := int(ch.End - ch.Begin)
+	out := make([]float32, n)
+	start := time.Now()
+	p.Run(ch.JobSeed, ch.Begin, ch.End, w.emulate*w.slowFactor(), out)
+	ms := float64(time.Since(start).Microseconds()) / 1000
+	// A freeze that started during the computation holds the result back.
+	if !w.waitThawed(ctx) {
+		return nil
+	}
+	if ms > 0 {
+		w.recentIPS.Store(math.Float64bits(float64(n) / (ms / 1000)))
+	}
+	return &pb.WorkerMessage{Msg: &pb.WorkerMessage_Result{Result: &pb.ChunkResult{
+		JobId:     ch.JobId,
+		ChunkId:   ch.ChunkId,
+		Attempt:   ch.Attempt,
+		PlanEpoch: ch.PlanEpoch,
+		Begin:     ch.Begin,
+		End:       ch.End,
+		Checksums: out,
+		ComputeMs: ms,
+	}}}
+}
+
+func (w *Worker) control(c *pb.WorkerControl) {
+	w.log.Warn("control action", "action", c.Action.String(), "factor", c.Factor)
+	switch c.Action {
+	case pb.WorkerControl_HEAL:
+		w.slow.Store(math.Float64bits(1))
+		w.setFrozen(false)
+	case pb.WorkerControl_SLOW:
+		if c.Factor >= 1 {
+			w.slow.Store(math.Float64bits(c.Factor))
+		}
+	case pb.WorkerControl_FREEZE:
+		w.setFrozen(true)
+	case pb.WorkerControl_CRASH:
+		w.exit(3)
+	}
+}
+
+func (w *Worker) slowFactor() float64 { return math.Float64frombits(w.slow.Load()) }
+
+func (w *Worker) setFrozen(f bool) {
+	w.freezeMu.Lock()
+	defer w.freezeMu.Unlock()
+	switch {
+	case f && !w.frozen:
+		w.thawed = make(chan struct{})
+	case !f && w.frozen:
+		close(w.thawed)
+	}
+	w.frozen = f
+}
+
+func (w *Worker) isFrozen() bool {
+	w.freezeMu.Lock()
+	defer w.freezeMu.Unlock()
+	return w.frozen
+}
+
+// waitThawed blocks while the worker is frozen; false if ctx ended first.
+func (w *Worker) waitThawed(ctx context.Context) bool {
+	w.freezeMu.Lock()
+	if !w.frozen {
+		w.freezeMu.Unlock()
+		return true
+	}
+	thawed := w.thawed
+	w.freezeMu.Unlock()
+	select {
+	case <-thawed:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
