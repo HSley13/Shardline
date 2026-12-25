@@ -1,0 +1,104 @@
+package coordinator
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
+
+	"github.com/HSley13/shardline/internal/config"
+	"github.com/HSley13/shardline/internal/dashboard"
+	"github.com/HSley13/shardline/internal/pb"
+)
+
+// Run listens on the configured addresses and serves until ctx ends.
+func Run(ctx context.Context, cfg config.Coordinator, log *slog.Logger) error {
+	lis, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		return err
+	}
+	httpLis, err := net.Listen("tcp", cfg.DashboardAddr)
+	if err != nil {
+		lis.Close()
+		return err
+	}
+	log.Info("coordinator listening", "grpc", lis.Addr().String(), "dashboard", "http://"+httpLis.Addr().String())
+	return New(cfg, log).Serve(ctx, lis, httpLis)
+}
+
+// Serve runs the gRPC service on lis and, if httpLis is not nil, the
+// dashboard on httpLis, until ctx ends.
+func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) error {
+	gs := grpc.NewServer(grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
+		MinTime:             5 * time.Second,
+		PermitWithoutStream: true,
+	}))
+	pb.RegisterCoordinatorServer(gs, c)
+
+	errc := make(chan error, 2)
+	go func() { errc <- gs.Serve(lis) }()
+	var hs *http.Server
+	if httpLis != nil {
+		hs = &http.Server{Handler: dashboard.Handler(c), ReadHeaderTimeout: 5 * time.Second}
+		go func() {
+			if err := hs.Serve(httpLis); !errors.Is(err, http.ErrServerClosed) {
+				errc <- err
+			}
+		}()
+	}
+
+	var err error
+	select {
+	case <-ctx.Done():
+	case err = <-errc:
+	}
+	if hs != nil {
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		hs.Shutdown(sctx)
+		cancel()
+	}
+	// Worker streams never end on their own, so a graceful stop would hang.
+	gs.Stop()
+	return err
+}
+
+func (c *Coordinator) GetState(context.Context, *pb.Empty) (*pb.ClusterState, error) {
+	return c.State(), nil
+}
+
+func (c *Coordinator) Control(_ context.Context, req *pb.ControlRequest) (*pb.Empty, error) {
+	if !tokenOK(c.cfg.AdminToken, req.AdminToken) {
+		return nil, status.Error(codes.PermissionDenied, "invalid admin token")
+	}
+	if err := c.ControlWorker(req.WorkerName, req.Control); err != nil {
+		return nil, err
+	}
+	return &pb.Empty{}, nil
+}
+
+// ControlWorker sends a fault-injection action to the named worker.
+func (c *Coordinator) ControlWorker(name string, ctl *pb.WorkerControl) error {
+	if ctl == nil {
+		return status.Error(codes.InvalidArgument, "missing control action")
+	}
+	c.mu.Lock()
+	var target *worker
+	for _, w := range c.workers {
+		if w.name == name {
+			target = w
+		}
+	}
+	c.mu.Unlock()
+	if target == nil || !target.enqueue(&pb.CoordinatorMessage{Msg: &pb.CoordinatorMessage_Control{Control: ctl}}) {
+		return status.Errorf(codes.NotFound, "no connected worker named %q", name)
+	}
+	c.log.Info("control sent", "worker", name, "action", ctl.Action.String(), "factor", ctl.Factor)
+	return nil
+}
