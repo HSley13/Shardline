@@ -1,0 +1,51 @@
+# Local emulated cluster: one coordinator, four workers of different speeds and
+# a client submitting jobs forever. Container names follow the pattern
+# shardline-<service>-1, e.g. `docker kill shardline-worker-slow-1`.
+name: shardline
+
+x-image: &image
+  image: ghcr.io/hsley13/shardline:${SHARDLINE_VERSION:-latest}
+  build: .
+
+x-worker: &worker
+  <<: *image
+  command: worker
+  restart: "no"
+  depends_on: [coordinator]
+
+services:
+  coordinator:
+    <<: *image
+    command: coordinator
+    ports: ["50051:50051", "8080:8080"]
+    environment:
+      RESULTS_DIR: /app/results/docker
+    volumes: ["./results:/app/results"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/state"]
+      interval: 2s
+      retries: 15
+
+  worker-fast:
+    <<: *worker
+    environment: { COORDINATOR_ADDR: "coordinator:50051", WORKER_NAME: fast, SPEED_SCORE: "100" }
+  worker-medium:
+    <<: *worker
+    environment: { COORDINATOR_ADDR: "coordinator:50051", WORKER_NAME: medium, SPEED_SCORE: "60" }
+  worker-slow:
+    <<: *worker
+    environment: { COORDINATOR_ADDR: "coordinator:50051", WORKER_NAME: slow, SPEED_SCORE: "25" }
+  worker-tiny:
+    <<: *worker
+    environment: { COORDINATOR_ADDR: "coordinator:50051", WORKER_NAME: tiny, SPEED_SCORE: "10" }
+
+  client:
+    <<: *image
+    command: client
+    environment:
+      COORDINATOR_ADDR: "coordinator:50051"
+      JOBS: "0"
+      RESULTS_DIR: /app/results/docker
+    volumes: ["./results:/app/results"]
+    depends_on:
+      coordinator: { condition: service_healthy }
