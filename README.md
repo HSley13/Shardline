@@ -1,12 +1,12 @@
 # Shardline
 
-**An adaptive, fault-tolerant scheduler for running inference across machines of different speeds.**
+**An adaptive, fault-tolerant scheduler for running AI inference across machines of different speeds.**
 
-Shardline splits each inference job across a cluster of workers in proportion to how fast each one is, then **keeps watching** their real throughput. When a machine slows down (thermal throttling, another program, a congested link), it re-balances the work. When a machine crashes or hangs, its unfinished work moves to the others and nothing is lost. When the machine comes back, it gets work again.
+Shardline runs a trained neural network that recognises handwritten digits on a cluster of machines. It splits each batch of images across the workers in proportion to how fast each one is, then **keeps watching** their real throughput. When a machine slows down (thermal throttling, another program, a congested link), it re-balances the work. When a machine crashes or hangs, its unfinished work moves to the others and nothing is lost. When the machine comes back, it gets work again.
 
-Everything runs from one small executable, with a live web dashboard where you can slow down, freeze or crash any worker and watch the cluster react.
+Everything runs from one small executable, with a live web dashboard where you can slow down, freeze or crash any worker and watch the cluster react. The dashboard has user accounts: you register (with consent to a short, explicit privacy notice) and sign in with a username and password.
 
-**Live demo:** [shardline.hslay13.online](https://shardline.hslay13.online), a cluster running on a Raspberry Pi 5. Anyone can watch; starting a run and the action buttons need an access code.
+**Live demo:** [shardline.hslay13.online](https://shardline.hslay13.online), a cluster running on a Raspberry Pi 5. Creating an account there needs an invite code from the owner.
 
 _Term project for CSIE52400 Distributed Systems, National Dong Hwa University, Fall 2026._
 
@@ -43,7 +43,7 @@ The dashboard opens at **http://localhost:7473**. To skip the menu, pass the cho
 
 ## What you will see
 
-A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 10**, and a client that submits jobs continuously. The dashboard shows:
+A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 10**, and a client that submits jobs continuously; each job asks the cluster to classify 1000 handwritten-digit images. The dashboard first asks you to **sign in or create an account**; locally, anyone can register. It then shows:
 
 - **Workers:** state (alive / suspected / dead), measured throughput, and each worker's measured share of the work next to the share it was assigned.
 - **Throughput over time** per worker, and **job latency** over time. A vertical line marks each re-balance.
@@ -133,7 +133,8 @@ All screenshots come from a real local cluster: four workers with speeds 100, 60
 - **The feedback loop.** The coordinator keeps a sliding window of each worker's measured items per second. Every 5 s it compares each worker's share of the measured throughput with the share it was assigned. If the relative difference exceeds 20 % on two consecutive checks, and no re-balance happened in the last 10 s, the coordinator re-balances to the measured shares. The new split applies from the next job.
 - **Failure detection.** A broken connection makes a worker _suspected_ at once. Silence does too, after 3 missed heartbeats (6 s). After 10 s it is _dead_. Leaving cleanly removes it immediately.
 - **No lost or duplicated work.** A suspected worker's unfinished ranges are split over the others under a new attempt number. Late results from the old attempt are ignored, and each item keeps the first result it receives.
-- **The workload** is a small deterministic neural network: dense layers on generated inputs. It is real CPU work, so a busy machine really does slow down, and results are bit-identical on ARM and x86, so any node can verify any other. Slower speeds are emulated by repeating the work.
+- **The AI workload** is a trained neural network (64 → 1024 → 512 → 10, ReLU) that recognises handwritten digits. It was trained on scikit-learn's bundled digits dataset by `tools/train_digits.py`, and reaches **98.9 % accuracy** on 450 held-out test images. Those images, and the weights, are embedded in the executable, so every node can run and check every job. It is real CPU work, so a busy machine really does slow down, and predictions are bit-identical on ARM and x86, so any node can verify any other. Slower speeds are emulated by repeating the work.
+- **Accounts and privacy.** The dashboard's data and actions need a signed-in user. Registering asks for a username, a password and explicit consent. Only the username and a salted PBKDF2-SHA256 hash of the password are stored, in a file only the server can read; passwords and sessions are never written down. Sessions are HTTPS-only, HttpOnly, same-site cookies, and repeated wrong passwords are slowed down. Usernames never appear in logs or downloads, and any user can delete their account.
 
 Run with `--adaptive=false` to get a static scheduler on the same code, for comparison.
 
@@ -173,7 +174,7 @@ Every role is a subcommand of one executable (`bin/shardline` after `make`):
 | `shardline ctl start` / `standby` | begin a fresh run (epoch 0, new results) / pause jobs until the next start |
 | `shardline version` | print the version |
 
-`ctl` talks to `localhost:7474` by default (`--coordinator` to change). When the coordinator has an admin token, pass it with `--admin-token` or `ADMIN_TOKEN`. Run `shardline <command> -h` to list every flag.
+`ctl` talks to `localhost:7474` by default (`--coordinator` to change). When the coordinator has an admin token, pass it with `--admin-token` or `ADMIN_TOKEN`; this is for the owner's terminal, while dashboard users sign in with their account. Run `shardline <command> -h` to list every flag.
 
 **Several machines.** Run `coordinator` on one machine and `worker` on the others, pointing at it. Only the coordinator's ports (7474, 7473) need to be reachable; workers open no ports.
 
@@ -197,7 +198,8 @@ Every role is a subcommand of one executable (`bin/shardline` after `make`):
 | `up` | build for the host's CPU, copy, and start (or update) the cluster |
 | `status` | show the containers and the cluster state |
 | `open` | forward the host's dashboard to http://localhost:7473 on this machine over SSH |
-| `token` | print the admin token that the dashboard's buttons ask for |
+| `invite` | print the invite code needed to create a dashboard account |
+| `token` | print the admin token for `shardline ctl` |
 | `start` / `standby` | begin a fresh run now / pause until someone presses Start |
 | `tunnel` | store a Cloudflare tunnel token and run `cloudflared` with the cluster |
 | `logs` | follow the logs |
@@ -225,7 +227,8 @@ Each flag can also be set through an environment variable; the main ones:
 | `DRIFT_THRESHOLD` | `0.20` | relative drift that counts as drifting |
 | `CHECK_INTERVAL_S` / `HYSTERESIS_CHECKS` / `RESHARD_COOLDOWN_S` | `5` / `2` / `10` | how often to check, how many drifting checks in a row, minimum time between re-balances |
 | `HEARTBEAT_INTERVAL_MS` / `SUSPECT_AFTER` / `DEAD_AFTER` | `2000` / `3` / `5` | failure detection |
-| `JOIN_TOKEN` / `ADMIN_TOKEN` | empty (open) | required to join as a worker / for every dashboard and `ctl` action |
+| `JOIN_TOKEN` / `ADMIN_TOKEN` | empty (open) | required to join as a worker / for `ctl` actions |
+| `USERS_FILE` / `INVITE_CODE` | `data/users.json` / empty (open) | where dashboard accounts are stored / code required to register |
 | `START_STANDBY` / `IDLE_STANDBY` | `false` / `0` (off) | start waiting for a Start; return to standby after this long without dashboard viewers |
 | `CRASH_RESTART_DELAY` | `0` (off) | after a crash, how long a worker waits before rejoining when it is restarted at once (Docker) |
 | `RESULTS_DIR` | `results/<timestamp>` | where the CSV metrics go |
@@ -264,11 +267,11 @@ deploy/deploy.sh pi@raspberrypi.local open     # view it at http://localhost:747
 
 The other `deploy.sh` commands are listed under [Commands](#deploying-deploydeploysh).
 
-**Standby and fresh runs.** A deployed cluster boots into **standby**: the dashboard is up and the workers are connected, but no jobs run. A visitor with the admin token presses **Start a fresh run**. The plan epoch begins at 0, the workers join one by one, and charts, metrics and CSV files start empty, in a new results folder. **Restart fresh** and **Standby** are on the dashboard too. After 15 minutes with nobody viewing the dashboard (`IDLE_STANDBY`), the cluster returns to standby by itself, so the next visitor again finds it fresh. Outside the dashboard, `shardline ctl start` and `shardline ctl standby` do the same.
+**Standby and fresh runs.** A deployed cluster boots into **standby**: the dashboard is up and the workers are connected, but no jobs run. A signed-in visitor presses **Start a fresh run**. The plan epoch begins at 0, the workers join one by one, and charts, metrics and CSV files start empty, in a new results folder. **Restart fresh** and **Standby** are on the dashboard too. After 15 minutes with nobody viewing the dashboard (`IDLE_STANDBY`), the cluster returns to standby by itself, so the next visitor again finds it fresh. Outside the dashboard, `shardline ctl start` and `shardline ctl standby` do the same.
 
-**Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:7473`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:7473`. Visitors can watch freely. Every action (fault buttons, scenarios, mode switch, reset) needs the admin token.
+**Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:7473`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:7473`. Visitors must sign in. Creating an account needs the invite code (`deploy.sh <host> invite`), which `deploy.sh up` generates on the first deploy; accounts are kept in `~/shardline/data` on the host.
 
-**What a visitor can reach.** Only the dashboard. A tunnel publishes that one port, never SSH, and the dashboard can only trigger the named actions above; it runs no commands on the host. To limit who can even open the page, put the hostname behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) with an email allow-list.
+**What a visitor can reach.** Only the dashboard. A tunnel publishes that one port, never SSH. Without signing in, the dashboard offers only the sign-in page and a health check. Signed in, it offers only the named actions above, and it runs no commands on the host. To limit who can even open the page, put the hostname behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) with an email allow-list.
 
 **Load on the host.** The client pauses 500 ms between jobs (`JOB_INTERVAL` in the host's `~/shardline/.env`). Where Docker supports CPU quotas, each container is also capped (`WORKER_CPUS`, default 0.5 of a core). Extra SSH options go in `SSH_OPTS`, for example `SSH_OPTS="-p 2222" deploy/deploy.sh …`.
 
@@ -286,7 +289,9 @@ internal/client/      job submitter, result verifier, ctl
 internal/monitor/     drift detection and re-balance decisions
 internal/detector/    alive / suspected / dead state machine
 internal/scheduler/   proportional split of a job into ranges
-internal/kernel/      the deterministic inference workload
+internal/kernel/      the embedded digit-recognition model (inference workload)
+internal/auth/        user accounts: registration, sign-in, sessions
+tools/                train_digits.py: trains and exports the model
 internal/dashboard/   web dashboard (embedded page, live updates, actions, downloads)
 internal/showcase/    the one-click scenarios and their measurements
 internal/eventlog/    events.csv, throughput.csv and the dashboard's history
