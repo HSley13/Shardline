@@ -53,8 +53,8 @@ type Client struct {
 func ParseCoordinator(args []string, out io.Writer) (Coordinator, error) {
 	var c Coordinator
 	fs := NewFlagSet("coordinator", out)
-	listen := fs.String("listen", "LISTEN_ADDR", "0.0.0.0:50051", "gRPC bind address")
-	dash := fs.String("dashboard", "DASHBOARD_ADDR", ":8080", "dashboard bind address")
+	listen := fs.String("listen", "LISTEN_ADDR", "0.0.0.0:7474", "gRPC bind address")
+	dash := fs.String("dashboard", "DASHBOARD_ADDR", ":7473", "dashboard bind address")
 	join := fs.String("token", "JOIN_TOKEN", "", "token workers must present (empty = open)")
 	admin := fs.String("admin-token", "ADMIN_TOKEN", "", "token for fault injection (empty = open)")
 	hbMS := fs.Int("heartbeat-ms", "HEARTBEAT_INTERVAL_MS", 2000, "heartbeat period in milliseconds")
@@ -116,7 +116,7 @@ func (c Coordinator) validate() error {
 func ParseWorker(args []string, out io.Writer) (Worker, error) {
 	var w Worker
 	fs := NewFlagSet("worker", out)
-	coord := fs.String("coordinator", "COORDINATOR_ADDR", "localhost:50051", "coordinator gRPC address")
+	coord := fs.String("coordinator", "COORDINATOR_ADDR", "localhost:7474", "coordinator gRPC address")
 	name := fs.String("name", "WORKER_NAME", hostname(), "stable worker name (used to recognize a rejoin)")
 	speed := fs.String("speed", "SPEED_SCORE", "50", "emulated speed score (higher = faster), or \"auto\" to measure")
 	threads := fs.Int("threads", "WORKER_THREADS", 1, "compute goroutines")
@@ -142,7 +142,7 @@ func ParseWorker(args []string, out io.Writer) (Worker, error) {
 func ParseClient(args []string, out io.Writer) (Client, error) {
 	var c Client
 	fs := NewFlagSet("client", out)
-	coord := fs.String("coordinator", "COORDINATOR_ADDR", "localhost:50051", "coordinator gRPC address")
+	coord := fs.String("coordinator", "COORDINATOR_ADDR", "localhost:7474", "coordinator gRPC address")
 	jobs := fs.Int("jobs", "JOBS", 0, "jobs to submit (0 = forever)")
 	items := fs.Int("items", "ITEMS", 1000, "items per job")
 	payload := fs.Int("payload-bytes", "PAYLOAD_BYTES", 0, "extra payload bytes per chunk (makes network cost visible)")
@@ -209,8 +209,8 @@ func ParseLocal(args []string, out io.Writer) (Local, error) {
 	workers := fs.String("workers", "LOCAL_WORKERS", "fast:100,medium:60,slow:25,tiny:10", "comma-separated name:speed list")
 	jobs := fs.Int("jobs", "JOBS", 0, "jobs for the client to submit (0 = forever)")
 	items := fs.Int("items", "ITEMS", 1000, "items per job")
-	listen := fs.String("listen", "LISTEN_ADDR", "127.0.0.1:50051", "coordinator gRPC address")
-	dash := fs.String("dashboard", "DASHBOARD_ADDR", "127.0.0.1:8080", "dashboard address")
+	listen := fs.String("listen", "LISTEN_ADDR", "127.0.0.1:7474", "coordinator gRPC address")
+	dash := fs.String("dashboard", "DASHBOARD_ADDR", "127.0.0.1:7473", "dashboard address")
 	restart := fs.Duration("restart-after", "RESTART_AFTER", 15*time.Second, "restart a crashed worker after this long (0 = never)")
 	results := fs.String("results", "RESULTS_DIR", defaultResultsDir(), "directory for CSV metrics")
 	adaptive := fs.Bool("adaptive", "ADAPTIVE", true, "re-shard on throughput drift (false = static baseline)")

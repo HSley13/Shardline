@@ -27,7 +27,7 @@ Flags:
 // Ctl runs the "shardline ctl" command.
 func Ctl(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := config.NewFlagSet("ctl", stderr)
-	addr := fs.String("coordinator", "COORDINATOR_ADDR", "localhost:50051", "coordinator gRPC address")
+	addr := fs.String("coordinator", "COORDINATOR_ADDR", "localhost:7474", "coordinator gRPC address")
 	token := fs.String("admin-token", "ADMIN_TOKEN", "", "admin token, if the coordinator requires one")
 	fs.Usage = func() { fmt.Fprint(stderr, ctlUsage); fs.PrintDefaults() }
 	if err := fs.Parse(args); err != nil {

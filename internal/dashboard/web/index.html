@@ -124,6 +124,39 @@ td.details { color: var(--ink-2); word-break: break-word; }
 .token { display: none; gap: 6px; align-items: center; }
 .token input { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); width: 150px; }
 
+.lang { font-weight: 600; }
+.showcase-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 4px 12px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+.ctl-label { color: var(--muted); font-size: 12px; }
+.downloads a { color: var(--ink-2); font-size: 12px; margin-right: 10px; }
+.scenarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.scenario { display: flex; flex-direction: column; gap: 6px; }
+.scenario h3 { font-size: 14px; margin: 0; font-weight: 600; }
+.scenario p { margin: 0; color: var(--ink-2); font-size: 12px; flex: 1; }
+.scenario .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.scenario .dur { color: var(--muted); font-size: 12px; }
+button.primary { background: var(--ink); color: var(--page); border-color: var(--ink); }
+button.primary:hover { opacity: .85; background: var(--ink); }
+.banner { margin-top: 12px; display: none; }
+.banner .row1 { display: flex; align-items: center; gap: 10px; }
+.banner .title { font-weight: 600; }
+.banner .step { margin: 6px 0 8px; font-size: 15px; }
+.progress { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+.progress div { height: 100%; background: var(--ink-2); width: 0; transition: width .5s linear; }
+.results { margin-top: 12px; display: none; }
+.results h3 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+.results .note { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; }
+.metric .k { color: var(--ink-2); font-size: 12px; }
+.metric .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.compare { margin: 4px 0 14px; display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; font-size: 12px; }
+.compare .lbl { color: var(--ink-2); }
+.compare .track { display: flex; align-items: center; gap: 8px; }
+.compare .bar { height: 14px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 2px; }
+.compare .val { font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.hint { color: var(--muted); font-size: 12px; }
 @media (max-width: 860px) {
   .tiles { grid-template-columns: repeat(3, 1fr); }
   .tile.hero { grid-column: 1 / -1; }
@@ -137,44 +170,70 @@ td.details { color: var(--ink-2); word-break: break-word; }
   <header>
     <div>
       <h1>Shardline</h1>
-      <div class="sub">Adaptive distributed inference scheduler</div>
+      <div class="sub" data-i18n="subtitle">Adaptive distributed inference scheduler</div>
     </div>
     <div class="spacer"></div>
-    <label class="token" id="token">Admin token <input type="password" id="tokenInput" autocomplete="off"></label>
+    <label class="token" id="token"><span data-i18n="token">Admin token</span> <input type="password" id="tokenInput" autocomplete="off"></label>
     <span class="pill" id="mode">–</span>
-    <span class="pill" id="conn"><span class="dot" style="background:var(--muted)"></span><span>Connecting…</span></span>
+    <span class="pill" id="conn"><span class="dot" style="background:var(--muted)"></span><span id="connText">Connecting…</span></span>
+    <button class="lang" id="langBtn" type="button" aria-label="Language">中文</button>
   </header>
 
   <section class="tiles" aria-label="Summary">
-    <div class="card tile hero"><div class="label">Median job latency, last 20 jobs</div><div class="value" id="latency">–</div><div class="note" id="latencyNote">&nbsp;</div></div>
-    <div class="card tile"><div class="label">Jobs completed</div><div class="value" id="jobs">–</div></div>
-    <div class="card tile"><div class="label">Workers alive</div><div class="value" id="alive">–</div></div>
-    <div class="card tile"><div class="label">Plan epoch</div><div class="value" id="epoch">–</div><div class="note" id="epochNote">&nbsp;</div></div>
+    <div class="card tile hero"><div class="label" data-i18n="tile_latency">Median job latency, last 20 jobs</div><div class="value" id="latency">–</div><div class="note" id="latencyNote">&nbsp;</div></div>
+    <div class="card tile"><div class="label" data-i18n="tile_jobs">Jobs completed</div><div class="value" id="jobs">–</div></div>
+    <div class="card tile"><div class="label" data-i18n="tile_alive">Workers alive</div><div class="value" id="alive">–</div></div>
+    <div class="card tile"><div class="label" data-i18n="tile_epoch">Plan epoch</div><div class="value" id="epoch">–</div><div class="note" id="epochNote">&nbsp;</div></div>
   </section>
 
-  <h2>Workers</h2>
+  <h2 data-i18n="showcase">Showcase</h2>
+  <section aria-label="Showcase">
+    <div class="showcase-controls">
+      <span class="ctl-label" data-i18n="mode_label">Mode</span>
+      <span class="seg"><button type="button" id="modeAdaptive" data-i18n="mode_adaptive">Adaptive</button><button type="button" id="modeStatic" data-i18n="mode_static">Static</button></span>
+      <button type="button" id="resetBtn" data-i18n="reset">Reset cluster</button>
+      <span class="downloads"><span class="ctl-label" data-i18n="downloads">Download data</span>&nbsp;
+        <a href="api/download/events.csv">events.csv</a><a href="api/download/throughput.csv">throughput.csv</a><a href="api/download/config.json">config.json</a></span>
+      <span class="hint" id="tokenHint" data-i18n="token_hint"></span>
+    </div>
+    <div class="hint" style="margin-bottom:10px" data-i18n="showcase_desc">One click runs a scripted scenario on the live cluster, narrates each step and measures the result.</div>
+    <div class="scenarios" id="scenarios"></div>
+    <div class="card banner" id="banner" aria-live="polite">
+      <div class="row1"><span class="title" id="bannerTitle"></span><span class="spacer"></span><button type="button" id="stopBtn" data-i18n="stop">Stop</button></div>
+      <div class="step" id="bannerStep"></div>
+      <div class="progress"><div id="bannerProgress"></div></div>
+    </div>
+    <div class="card results" id="results" aria-live="polite">
+      <h3 id="resultsTitle"></h3>
+      <div class="note" id="resultsNote"></div>
+      <div class="compare" id="compare"></div>
+      <div class="metrics" id="metrics"></div>
+    </div>
+  </section>
+
+  <h2 data-i18n="workers">Workers</h2>
   <section class="workers" id="workers" aria-live="polite"></section>
 
-  <h2>Over time</h2>
+  <h2 data-i18n="over_time">Over time</h2>
   <section class="charts">
     <div class="card chart">
-      <h3>Throughput per worker</h3>
-      <div class="desc">Items per second, sliding-window mean · vertical lines are re-shards</div>
+      <h3 data-i18n="tp_title">Throughput per worker</h3>
+      <div class="desc" data-i18n="tp_desc">Items per second, sliding-window mean · vertical lines are re-shards</div>
       <div class="legend" id="tpLegend"></div>
       <div class="plot" id="tpPlot"></div>
-      <details><summary>Data table</summary><table id="tpTable"></table></details>
+      <details><summary data-i18n="data_table">Data table</summary><table id="tpTable"></table></details>
     </div>
     <div class="card chart">
-      <h3>Job latency</h3>
-      <div class="desc">Median milliseconds per job, per second · failed jobs marked ✕ · vertical lines are re-shards</div>
+      <h3 data-i18n="lat_title">Job latency</h3>
+      <div class="desc" data-i18n="lat_desc">Median milliseconds per job, per second · failed jobs marked ✕ · vertical lines are re-shards</div>
       <div class="legend"></div>
       <div class="plot" id="latPlot"></div>
-      <details><summary>Data table</summary><table id="latTable"></table></details>
+      <details><summary data-i18n="data_table">Data table</summary><table id="latTable"></table></details>
     </div>
   </section>
 
-  <h2>Events</h2>
-  <section class="card events"><table><thead><tr><th>Time</th><th>Event</th><th>Worker</th><th class="num">Epoch</th><th>Details</th></tr></thead><tbody id="events"></tbody></table></section>
+  <h2 data-i18n="events">Events</h2>
+  <section class="card events"><table><thead><tr><th data-i18n="col_time">Time</th><th data-i18n="col_event">Event</th><th data-i18n="col_worker">Worker</th><th class="num" data-i18n="col_epoch">Epoch</th><th data-i18n="col_details">Details</th></tr></thead><tbody id="events"></tbody></table></section>
 </main>
 <div class="toast" id="toast" role="status"></div>
 
@@ -183,9 +242,9 @@ td.details { color: var(--ink-2); word-break: break-word; }
 const WINDOW_MS = 180000;          // chart history
 const SLOTS = ["--s1", "--s2", "--s3", "--s4", "--s5"];
 const STATUS = {
-  ALIVE:     { icon: "●", color: "--good",     label: "Alive" },
-  SUSPECTED: { icon: "▲", color: "--warning",  label: "Suspected" },
-  DEAD:      { icon: "✕", color: "--critical", label: "Dead" },
+  ALIVE:     { icon: "●", color: "--good",     label: "alive" },
+  SUSPECTED: { icon: "▲", color: "--warning",  label: "suspected" },
+  DEAD:      { icon: "✕", color: "--critical", label: "dead" },
 };
 const $ = (id) => document.getElementById(id);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -205,6 +264,136 @@ const svgEl = (tag, attrs = {}) => {
 const fmtNum = (v) => v >= 10000 ? (v / 1000).toFixed(0) + "K" : v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, "") + "K" : String(Math.round(v));
 const fmtPct = (r) => (100 * r).toFixed(1) + "%";
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour12: false });
+
+
+// ---- language ----------------------------------------------------------
+const I18N = {
+  en: {
+    subtitle: "Adaptive distributed inference scheduler", token: "Admin token",
+    live: "Live", reconnecting: "Reconnecting…", connecting: "Connecting…",
+    mode_on: "Adaptive re-sharding", mode_off: "Static baseline",
+    tile_latency: "Median job latency, last 20 jobs", tile_jobs: "Jobs completed", tile_alive: "Workers alive", tile_epoch: "Plan epoch",
+    lat_failed: "{failed} of the last {n} jobs failed", lat_ok: "all recent jobs succeeded", lat_wait: "waiting for jobs", epoch_last: "last: {reason}",
+    showcase: "Showcase", showcase_desc: "One click runs a scripted scenario on the live cluster, narrates each step and measures the result.",
+    mode_label: "Mode", mode_adaptive: "Adaptive", mode_static: "Static", reset: "Reset cluster", downloads: "Download data",
+    token_hint: "Buttons need the admin token (top right).", run: "Run", stop: "Stop", running: "Running: {name}",
+    about_min: "about {n} min", about_s: "about {n} s", started: "Scenario started", reset_done: "Cluster reset", mode_set: "Mode changed",
+    results: "Results: {name}", results_at: "Finished at {time}", results_stopped: "Stopped before the end; partial results.",
+    results_failed: "Ended early: {err}", cmp_static: "Static", cmp_adaptive: "Adaptive", cmp_ideal: "Ideal", cmp_note: "Median job latency while one worker is 3× slower (shorter is better)",
+    workers: "Workers", alive: "Alive", suspected: "Suspected", dead: "Dead",
+    worker_meta: "declared speed {speed} · {cores} cores", unknown_host: "unknown host",
+    k_ips: "Items / s", k_assigned: "Assigned", k_drift: "Drift", share_text: "bar: measured share {share} · tick: assigned",
+    a_slow: "Slow ×3", a_freeze: "Freeze", a_crash: "Crash", a_heal: "Heal",
+    sent: "{action}: sent to {worker}", unreachable: "coordinator unreachable",
+    over_time: "Over time", tp_title: "Throughput per worker", tp_desc: "Items per second, sliding-window mean · vertical lines are re-shards",
+    lat_title: "Job latency", lat_desc: "Median milliseconds per job, per second · failed jobs marked ✕ · vertical lines are re-shards",
+    data_table: "Data table", now: "now", reshard: "re-shard: {reason}", latency: "latency",
+    col_worker: "Worker", col_ips: "Items / s", col_measured: "Measured share", col_assigned: "Assigned",
+    col_job: "Job", col_finished: "Finished", col_latency: "Latency", col_reassigned: "Reassigned", col_result: "Result", ok: "ok", failed: "failed",
+    events: "Events", col_time: "Time", col_event: "Event", col_epoch: "Epoch", col_details: "Details",
+    ev_WORKER_JOINED: "Worker joined", ev_WORKER_LEFT: "Worker left", ev_SUSPECTED: "Suspected", ev_RECOVERED: "Recovered", ev_DEAD: "Dead",
+    ev_RESHARD: "Re-shard", ev_REASSIGN: "Reassigned", ev_JOB_FAILED: "Job failed", ev_MODE: "Mode", ev_RESET: "Reset", ev_SCENARIO: "Scenario",
+    r_worker_joined: "worker joined", r_worker_left: "worker left", r_suspected: "suspected", r_recovered: "recovered", r_dead: "dead", r_drift: "drift", r_reset: "reset",
+    sc_tour: "Guided tour", sc_tour_d: "Slowdown, crash, rejoin and hang, one after another, with every reaction measured.",
+    sc_adapt: "Slowdown and adaptation", sc_adapt_d: "One worker becomes 3× slower: the cluster notices, re-balances, and gives the work back once it recovers.",
+    sc_crash: "Crash and recovery", sc_crash_d: "A worker process dies mid-job; its work moves to the others and no job is lost.",
+    sc_hang: "Hang detection", sc_hang_d: "A worker freezes with its connection still open; only missing heartbeats reveal it.",
+    sc_compare: "Static vs adaptive", sc_compare_d: "The same 3× slowdown twice — with a fixed plan, then adaptive — and the job latency of each.",
+    st_intro: "Measuring the cluster at steady state…",
+    st_slow: "{worker} is now 3× slower. Waiting for the coordinator to notice (two drift checks)…",
+    st_resharded: "Re-balanced: {worker}'s share now matches its real speed.",
+    st_heal_slow: "{worker} is back to full speed. Waiting for its share to be restored…",
+    st_crash: "{worker} crashed. Its connection broke: suspected at once, unfinished work reassigned…",
+    st_crash_dead: "{worker} did not reconnect and was declared dead. Waiting for it to restart…",
+    st_rejoined: "{worker} restarted and rejoined the cluster.",
+    st_hang: "{worker} is frozen: connection open but silent. Waiting for missed heartbeats…",
+    st_hang_dead: "{worker} missed enough heartbeats to be declared dead.",
+    st_heal_hang: "{worker} is unfrozen; its heartbeats resume…",
+    st_static: "Phase 1 — static plan: the coordinator will not re-balance. Measuring the baseline…",
+    st_static_slow: "Static plan: {worker} is 3× slower but keeps its share. Measuring latency…",
+    st_adaptive: "Phase 2 — adaptive plan, same cluster. Measuring the baseline…",
+    st_adaptive_slow: "Adaptive plan: {worker} is 3× slower and the coordinator re-balances. Measuring latency…",
+    st_done: "Done. The results are below.",
+    m_lat_baseline: "Job latency, normal", m_lat_slowed: "Job latency, slowed, before re-balance", m_lat_after_reshard: "Job latency, slowed, after re-balance",
+    m_lat_healed: "Job latency after recovery", m_time_to_reshard: "Time until re-balance", m_time_to_restore_share: "Time until share restored",
+    m_share_before: "Share of {worker} before", m_share_after: "Share of {worker} after", m_detect_crash: "Crash detected after",
+    m_time_to_dead: "Declared dead after", m_time_to_rejoin: "Rejoined after", m_reassigned_chunks: "Ranges reassigned from {worker}",
+    m_detect_hang: "Hang detected after", m_time_to_recover: "Recovered after heal", m_failed_jobs: "Failed jobs",
+    m_lat_static: "Latency while slowed — static", m_lat_adaptive: "Latency while slowed — adaptive", m_improvement: "Latency reduction with adaptive", m_lat_ideal: "Best possible latency",
+  },
+  zh: {
+    subtitle: "自適應分散式推論排程器", token: "管理員權杖",
+    live: "即時連線", reconnecting: "重新連線中…", connecting: "連線中…",
+    mode_on: "自適應重新分片", mode_off: "靜態基準",
+    tile_latency: "工作延遲中位數（最近 20 筆）", tile_jobs: "已完成工作", tile_alive: "存活的工作節點", tile_epoch: "分片計畫版本",
+    lat_failed: "最近 {n} 筆工作中有 {failed} 筆失敗", lat_ok: "最近的工作全部成功", lat_wait: "等待工作中", epoch_last: "最近：{reason}",
+    showcase: "展示情境", showcase_desc: "一鍵在運作中的叢集上執行預設情境，逐步解說並量測結果。",
+    mode_label: "模式", mode_adaptive: "自適應", mode_static: "靜態", reset: "重設叢集", downloads: "下載資料",
+    token_hint: "按鈕需要管理員權杖（右上角）。", run: "執行", stop: "停止", running: "執行中：{name}",
+    about_min: "約 {n} 分鐘", about_s: "約 {n} 秒", started: "情境已開始", reset_done: "叢集已重設", mode_set: "模式已切換",
+    results: "結果：{name}", results_at: "完成於 {time}", results_stopped: "在結束前停止，以下為部分結果。",
+    results_failed: "提前結束：{err}", cmp_static: "靜態", cmp_adaptive: "自適應", cmp_ideal: "理論最佳", cmp_note: "某個節點慢 3 倍時的工作延遲中位數（越短越好）",
+    workers: "工作節點", alive: "存活", suspected: "疑似故障", dead: "已失效",
+    worker_meta: "宣告速度 {speed} · {cores} 核心", unknown_host: "未知主機",
+    k_ips: "項目/秒", k_assigned: "指派比例", k_drift: "偏移", share_text: "長條：實測占比 {share} · 刻線：指派比例",
+    a_slow: "減速 ×3", a_freeze: "凍結", a_crash: "當機", a_heal: "復原",
+    sent: "已對 {worker} 送出「{action}」", unreachable: "無法連線到協調器",
+    over_time: "隨時間變化", tp_title: "各工作節點吞吐量", tp_desc: "每秒處理項目數（滑動視窗平均）· 垂直線代表重新分片",
+    lat_title: "工作延遲", lat_desc: "每秒的工作延遲中位數（毫秒）· ✕ 表示失敗的工作 · 垂直線代表重新分片",
+    data_table: "資料表", now: "現在", reshard: "重新分片：{reason}", latency: "延遲",
+    col_worker: "工作節點", col_ips: "項目/秒", col_measured: "實測占比", col_assigned: "指派比例",
+    col_job: "工作", col_finished: "完成時間", col_latency: "延遲", col_reassigned: "重新指派", col_result: "結果", ok: "成功", failed: "失敗",
+    events: "事件", col_time: "時間", col_event: "事件", col_epoch: "版本", col_details: "詳情",
+    ev_WORKER_JOINED: "節點加入", ev_WORKER_LEFT: "節點離開", ev_SUSPECTED: "疑似故障", ev_RECOVERED: "已復原", ev_DEAD: "已失效",
+    ev_RESHARD: "重新分片", ev_REASSIGN: "重新指派", ev_JOB_FAILED: "工作失敗", ev_MODE: "模式", ev_RESET: "重設", ev_SCENARIO: "情境",
+    r_worker_joined: "節點加入", r_worker_left: "節點離開", r_suspected: "疑似故障", r_recovered: "已復原", r_dead: "已失效", r_drift: "偏移", r_reset: "重設",
+    sc_tour: "導覽", sc_tour_d: "依序示範減速、當機、重新加入與停滯，並量測每一個反應。",
+    sc_adapt: "減速與自適應", sc_adapt_d: "讓一個節點慢 3 倍：叢集察覺後重新分配，並在它復原後把工作還給它。",
+    sc_crash: "當機與復原", sc_crash_d: "工作節點在處理途中當機；它的工作轉交其他節點，沒有任何工作遺失。",
+    sc_hang: "停滯偵測", sc_hang_d: "工作節點停止回應但連線仍在；只能從遺漏的心跳發現它。",
+    sc_compare: "靜態 vs 自適應", sc_compare_d: "同樣的 3 倍減速執行兩次 — 先用固定分配、再用自適應 — 比較各自的工作延遲。",
+    st_intro: "正在量測叢集的穩定狀態…",
+    st_slow: "{worker} 現在慢了 3 倍，等待協調器察覺（需連續兩次偏移檢查）…",
+    st_resharded: "已重新分配：{worker} 的占比已符合它的實際速度。",
+    st_heal_slow: "{worker} 已恢復全速，等待它的占比恢復…",
+    st_crash: "{worker} 當機，連線中斷：立即標記為疑似故障，未完成的工作重新指派…",
+    st_crash_dead: "{worker} 未重新連線，判定為失效。等待它重新啟動…",
+    st_rejoined: "{worker} 已重新啟動並重新加入叢集。",
+    st_hang: "{worker} 已凍結：連線仍在但沒有回應，等待心跳逾時…",
+    st_hang_dead: "{worker} 遺漏過多心跳，判定為失效。",
+    st_heal_hang: "{worker} 已解除凍結，心跳恢復中…",
+    st_static: "第一階段 — 靜態分配：協調器不會重新分配。量測基準中…",
+    st_static_slow: "靜態分配：{worker} 慢了 3 倍但占比不變。量測延遲中…",
+    st_adaptive: "第二階段 — 自適應分配，同一個叢集。量測基準中…",
+    st_adaptive_slow: "自適應分配：{worker} 慢了 3 倍，協調器重新分配。量測延遲中…",
+    st_done: "完成，結果如下。",
+    m_lat_baseline: "工作延遲（正常）", m_lat_slowed: "工作延遲（減速、重新分配前）", m_lat_after_reshard: "工作延遲（減速、重新分配後）",
+    m_lat_healed: "工作延遲（復原後）", m_time_to_reshard: "到重新分配的時間", m_time_to_restore_share: "占比恢復所需時間",
+    m_share_before: "{worker} 原本的占比", m_share_after: "{worker} 調整後的占比", m_detect_crash: "偵測到當機所需時間",
+    m_time_to_dead: "判定失效所需時間", m_time_to_rejoin: "重新加入所需時間", m_reassigned_chunks: "從 {worker} 重新指派的區段",
+    m_detect_hang: "偵測到停滯所需時間", m_time_to_recover: "解除凍結後恢復所需時間", m_failed_jobs: "失敗的工作",
+    m_lat_static: "減速期間延遲 — 靜態", m_lat_adaptive: "減速期間延遲 — 自適應", m_improvement: "自適應帶來的延遲降低", m_lat_ideal: "理論最佳延遲",
+  },
+};
+let lang = "en";
+try { lang = localStorage.getItem("shardline-lang") || ""; } catch (_) {}
+if (!I18N[lang]) lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+function t(key, vars = {}) {
+  const s = (I18N[lang][key] ?? I18N.en[key] ?? key);
+  return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ""));
+}
+function applyStatic() {
+  document.documentElement.lang = lang === "zh" ? "zh-Hant" : "en";
+  for (const e of document.querySelectorAll("[data-i18n]")) e.textContent = t(e.dataset.i18n);
+  $("langBtn").textContent = lang === "zh" ? "English" : "中文";
+}
+$("langBtn").addEventListener("click", () => {
+  lang = lang === "zh" ? "en" : "zh";
+  try { localStorage.setItem("shardline-lang", lang); } catch (_) {}
+  applyStatic();
+  if (last) render(last);
+});
+const reasonText = (r) => t("r_" + (r || "").toLowerCase());
 
 // ---- state -------------------------------------------------------------
 const colorOf = new Map();   // worker name → slot, in first-seen order; never re-assigned
@@ -226,7 +415,7 @@ function connect() {
 function setConn(ok) {
   const c = $("conn");
   c.replaceChildren(el("span", { className: "dot", style: { background: `var(${ok ? "--good" : "--critical"})` } }),
-                    el("span", { textContent: ok ? "Live" : "Reconnecting…" }));
+                    el("span", { textContent: t(ok ? "live" : "reconnecting") }));
 }
 
 function render(s) {
@@ -239,15 +428,19 @@ function render(s) {
   const ok = s.jobs.filter((j) => j.ok).slice(-20).map((j) => j.latencyMs).sort((a, b) => a - b);
   $("latency").textContent = ok.length ? Math.round(ok[Math.floor(ok.length / 2)]) + " ms" : "–";
   const failed = s.jobs.filter((j) => !j.ok).length;
-  $("latencyNote").textContent = failed ? `${failed} of the last ${s.jobs.length} jobs failed` : `${s.jobs.length ? "all recent jobs succeeded" : "waiting for jobs"}`;
+  $("latencyNote").textContent = failed ? t("lat_failed", { failed, n: s.jobs.length }) : t(s.jobs.length ? "lat_ok" : "lat_wait");
   $("jobs").textContent = Number(st.jobsCompleted).toLocaleString();
   const aliveN = workers.filter((w) => w.state === "ALIVE").length;
   $("alive").textContent = `${aliveN} / ${workers.length}`;
   $("epoch").textContent = st.planEpoch;
   const lastReshard = [...s.events].reverse().find((e) => e.type === "RESHARD");
-  $("epochNote").textContent = lastReshard ? "last: " + (lastReshard.details.match(/reason=(\S+)/) || [, ""])[1].toLowerCase().replace("_", " ") : " ";
-  $("mode").textContent = st.adaptive ? "Adaptive re-sharding" : "Static baseline";
+  $("epochNote").textContent = lastReshard ? t("epoch_last", { reason: reasonText((lastReshard.details.match(/reason=(\S+)/) || [, ""])[1]) }) : " ";
+  $("mode").textContent = t(st.adaptive ? "mode_on" : "mode_off");
   $("token").style.display = s.control === "token" ? "inline-flex" : "none";
+  $("tokenHint").style.display = s.control === "token" ? "inline" : "none";
+  $("modeAdaptive").setAttribute("aria-pressed", String(st.adaptive));
+  $("modeStatic").setAttribute("aria-pressed", String(!st.adaptive));
+  renderShowcase(s);
 
   renderWorkers(workers, s.control);
   renderThroughput(workers, s);
@@ -258,12 +451,13 @@ function render(s) {
 // ---- workers -----------------------------------------------------------
 function renderWorkers(workers, control) {
   const box = $("workers");
+  const busy = !!(last && last.showcase && last.showcase.status.running);
   box.replaceChildren(...workers.map((w) => {
     const st = STATUS[w.state] || STATUS.DEAD;
     const color = `var(${slotFor(w.name)})`;
-    const act = (label, action, factor) => el("button", {
-      textContent: label, title: `${label} ${w.name}`,
-      onclick: () => sendControl(w.name, action, factor),
+    const act = (key, action, factor) => el("button", {
+      textContent: t(key), title: `${t(key)} ${w.name}`, disabled: busy,
+      onclick: () => sendControl(w.name, action, factor, t(key)),
     });
     const bar = el("div", { className: "share", title: `actual ${fmtPct(w.actualRatio)} · assigned ${fmtPct(w.assignedRatio)}` },
       el("div", { className: "bar", style: { width: fmtPct(Math.min(w.actualRatio, 1)), background: color } }),
@@ -274,38 +468,40 @@ function renderWorkers(workers, control) {
         el("span", { className: "name", textContent: w.name }),
         el("span", { className: "status" },
           el("span", { className: "icon", textContent: st.icon, style: { color: `var(${st.color})` } }),
-          el("span", { textContent: st.label }))),
-      el("div", { className: "meta", textContent: `declared speed ${w.speedScore} · ${w.cores} cores` }),
-      el("div", { className: "meta", textContent: w.host || "unknown host", title: w.host || "" }),
+          el("span", { textContent: t(st.label) }))),
+      el("div", { className: "meta", textContent: t("worker_meta", { speed: w.speedScore, cores: w.cores }) }),
+      el("div", { className: "meta", textContent: w.host || t("unknown_host"), title: w.host || "" }),
       el("div", { className: "nums" },
-        num("Items / s", w.state === "DEAD" ? "–" : fmtNum(w.itemsPerS)),
-        num("Assigned", fmtPct(w.assignedRatio)),
-        num("Drift", w.actualRatio > 0 ? (100 * w.drift).toFixed(0) + "%" : "–")),
+        num(t("k_ips"), w.state === "DEAD" ? "–" : fmtNum(w.itemsPerS)),
+        num(t("k_assigned"), fmtPct(w.assignedRatio)),
+        num(t("k_drift"), w.actualRatio > 0 ? (100 * w.drift).toFixed(0) + "%" : "–")),
       bar,
-      el("div", { className: "sharetext", textContent: `bar: measured share ${w.actualRatio > 0 ? fmtPct(w.actualRatio) : "–"} · tick: assigned` }),
+      el("div", { className: "sharetext", textContent: t("share_text", { share: w.actualRatio > 0 ? fmtPct(w.actualRatio) : "–" }) }),
       el("div", { className: "actions" },
-        act("Slow ×3", "SLOW", 3), act("Freeze", "FREEZE"), act("Crash", "CRASH"), act("Heal", "HEAL")));
+        act("a_slow", "SLOW", 3), act("a_freeze", "FREEZE"), act("a_crash", "CRASH"), act("a_heal", "HEAL")));
   }));
 }
 function num(k, v) { return el("div", {}, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v })); }
 
-async function sendControl(worker, action, factor = 0) {
+// post sends an action with the admin token; returns true on success.
+async function post(path, body, okMsg) {
   if (last && last.control === "token") {
     token = $("tokenInput").value || token;
     try { sessionStorage.setItem("shardline-token", token); } catch (_) {}
   }
   try {
-    const r = await fetch("api/control", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ worker, action, factor, token }),
-    });
-    toast(r.ok ? `${action.toLowerCase()} sent to ${worker}` : `${worker}: ${(await r.text()).trim()}`);
-  } catch (e) { toast("coordinator unreachable"); }
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, token }) });
+    toast(r.ok ? okMsg : (await r.text()).trim());
+    return r.ok;
+  } catch (e) { toast(t("unreachable")); return false; }
+}
+function sendControl(worker, action, factor, label) {
+  post("api/control", { worker, action, factor }, t("sent", { action: label, worker }));
 }
 let toastTimer;
 function toast(msg) {
-  const t = $("toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  const box = $("toast"); box.textContent = msg; box.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => box.classList.remove("show"), 2600);
 }
 
 // ---- charts ------------------------------------------------------------
@@ -320,7 +516,7 @@ function lineChart(plot, { series, t0, t1, markers, unit, failed = [], height = 
   for (const f of failed) ymax = Math.max(ymax, f.v);
   const ticks = niceTicks(ymax || 1);
   const top = ticks[ticks.length - 1];
-  const x = (t) => m.l + ((t - t0) / (t1 - t0)) * iw;
+  const x = (ts) => m.l + ((ts - t0) / (t1 - t0)) * iw;
   const y = (v) => m.t + ih - (v / top) * ih;
 
   const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "img" });
@@ -329,9 +525,9 @@ function lineChart(plot, { series, t0, t1, markers, unit, failed = [], height = 
     const lab = svgEl("text", { x: m.l - 6, y: y(tv) + 4, "text-anchor": "end" }); lab.textContent = fmtNum(tv); svg.append(lab);
   }
   for (let k = 0; k <= 3; k++) {
-    const t = t0 + (k / 3) * (t1 - t0);
-    const lab = svgEl("text", { x: x(t), y: height - 4, "text-anchor": k === 0 ? "start" : k === 3 ? "end" : "middle" });
-    lab.textContent = k === 3 ? "now" : `−${Math.round((t1 - t) / 1000)}s`;
+    const ts = t0 + (k / 3) * (t1 - t0);
+    const lab = svgEl("text", { x: x(ts), y: height - 4, "text-anchor": k === 0 ? "start" : k === 3 ? "end" : "middle" });
+    lab.textContent = k === 3 ? t("now") : `−${Math.round((t1 - ts) / 1000)}s`;
     svg.append(lab);
   }
   for (const mk of markers) {
@@ -371,19 +567,19 @@ function lineChart(plot, { series, t0, t1, markers, unit, failed = [], height = 
   const move = (ev) => {
     const r = svg.getBoundingClientRect();
     const px = ((ev.clientX - r.left) / r.width) * width;
-    const t = t0 + ((px - m.l) / iw) * (t1 - t0);
+    const ts = t0 + ((px - m.l) / iw) * (t1 - t0);
     cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
     const rows = [];
     for (const s of series) {
       let best = null;
-      for (const p of s.points) if (!best || Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
-      if (best && Math.abs(best.t - t) < (t1 - t0) / 40) rows.push({ s, v: best.v, at: best.t });
+      for (const p of s.points) if (!best || Math.abs(p.t - ts) < Math.abs(best.t - ts)) best = p;
+      if (best && Math.abs(best.t - ts) < (t1 - t0) / 40) rows.push({ s, v: best.v, at: best.t });
     }
-    const near = markers.filter((mk) => Math.abs(mk.t - t) < (t1 - t0) / 60);
-    tip.replaceChildren(el("div", { className: "t", textContent: fmtTime(rows[0] ? rows[0].at : t) }),
+    const near = markers.filter((mk) => Math.abs(mk.t - ts) < (t1 - t0) / 60);
+    tip.replaceChildren(el("div", { className: "t", textContent: fmtTime(rows[0] ? rows[0].at : ts) }),
       ...rows.map((r) => el("div", { className: "row" }, el("i", { style: { background: r.s.color } }),
         el("b", { textContent: r.v == null ? "–" : fmtNum(r.v) + " " + unit }), el("span", { textContent: r.s.name }))),
-      ...near.map((mk) => el("div", { className: "row" }, el("span", { textContent: "re-shard: " + mk.label }))));
+      ...near.map((mk) => el("div", { className: "row" }, el("span", { textContent: t("reshard", { reason: mk.label }) }))));
     tip.style.display = "block";
     const left = (px / width) * r.width;
     tip.style.left = Math.min(left + 12, r.width - tip.offsetWidth) + "px";
@@ -404,7 +600,7 @@ function niceTicks(max) {
 
 function reshardMarkers(s) {
   return s.events.filter((e) => e.type === "RESHARD").map((e) => ({
-    t: e.unixMs, label: ((e.details.match(/reason=(\S+)/) || [, ""])[1]).toLowerCase().replace("_", " "),
+    t: e.unixMs, label: reasonText((e.details.match(/reason=(\S+)/) || [, ""])[1]),
   }));
 }
 
@@ -419,7 +615,7 @@ function renderThroughput(workers, s) {
   $("tpLegend").replaceChildren(...series.map((sr) => el("span", {}, el("i", { style: { background: sr.color } }), sr.name)));
   lineChart($("tpPlot"), { series, t0, t1, markers: reshardMarkers(s), unit: "items/s" });
   $("tpTable").replaceChildren(
-    el("tr", {}, el("th", { textContent: "Worker" }), el("th", { className: "num", textContent: "Items / s" }), el("th", { className: "num", textContent: "Measured share" }), el("th", { className: "num", textContent: "Assigned" })),
+    el("tr", {}, el("th", { textContent: t("col_worker") }), el("th", { className: "num", textContent: t("col_ips") }), el("th", { className: "num", textContent: t("col_measured") }), el("th", { className: "num", textContent: t("col_assigned") })),
     ...workers.map((w) => el("tr", {}, el("td", { textContent: w.name }), el("td", { className: "num", textContent: fmtNum(w.itemsPerS) }),
       el("td", { className: "num", textContent: fmtPct(w.actualRatio) }), el("td", { className: "num", textContent: fmtPct(w.assignedRatio) }))));
 }
@@ -433,29 +629,98 @@ function renderLatency(s) {
     if (h.latencyMs) prev = h.latencyMs;
     if (h.failed) failed.push({ t: h.unixMs, v: h.latencyMs || prev });
   }
-  lineChart($("latPlot"), { series: [{ name: "latency", color: css("--latency"), points }], t0, t1, markers: reshardMarkers(s), unit: "ms", failed });
+  lineChart($("latPlot"), { series: [{ name: t("latency"), color: css("--latency"), points }], t0, t1, markers: reshardMarkers(s), unit: "ms", failed });
   $("latTable").replaceChildren(
-    el("tr", {}, el("th", { textContent: "Job" }), el("th", { textContent: "Finished" }), el("th", { className: "num", textContent: "Latency" }), el("th", { className: "num", textContent: "Reassigned" }), el("th", { textContent: "Result" })),
+    el("tr", {}, el("th", { textContent: t("col_job") }), el("th", { textContent: t("col_finished") }), el("th", { className: "num", textContent: t("col_latency") }), el("th", { className: "num", textContent: t("col_reassigned") }), el("th", { textContent: t("col_result") })),
     ...s.jobs.slice(-10).reverse().map((j) => el("tr", {}, el("td", { textContent: j.id }), el("td", { className: "time", textContent: fmtTime(j.unixMs) }),
       el("td", { className: "num", textContent: Math.round(j.latencyMs) + " ms" }), el("td", { className: "num", textContent: j.reassigned }),
-      el("td", { textContent: j.ok ? "ok" : "failed" }))));
+      el("td", { textContent: t(j.ok ? "ok" : "failed") }))));
 }
 
 // ---- events ------------------------------------------------------------
 const EVENT_ICON = { SUSPECTED: ["▲", "--warning"], DEAD: ["✕", "--critical"], JOB_FAILED: ["✕", "--critical"], RECOVERED: ["●", "--good"], WORKER_JOINED: ["●", "--good"] };
 function renderEvents(events) {
-  $("events").replaceChildren(...[...events].reverse().map((e) => {
+  // Scenario steps are narrated in the showcase banner; keep only start/end here.
+  const shown = events.filter((e) => !(e.type === "SCENARIO" && e.details.startsWith("step ")));
+  $("events").replaceChildren(...[...shown].reverse().map((e) => {
     const icon = EVENT_ICON[e.type];
     return el("tr", {},
       el("td", { className: "time", textContent: fmtTime(e.unixMs) }),
-      el("td", { className: "type" }, ...(icon ? [el("span", { textContent: icon[0] + " ", style: { color: `var(${icon[1]})` } })] : []), e.type),
+      el("td", { className: "type", title: e.type }, ...(icon ? [el("span", { textContent: icon[0] + " ", style: { color: `var(${icon[1]})` } })] : []), t("ev_" + e.type)),
       el("td", { textContent: e.worker || "" }),
       el("td", { className: "num", textContent: e.epoch }),
       el("td", { className: "details", textContent: e.details || "" }));
   }));
 }
 
+
+// ---- showcase ----------------------------------------------------------
+const fmtDur = (ms) => ms >= 90000 ? t("about_min", { n: Math.round(ms / 60000 * 2) / 2 }) : t("about_s", { n: Math.round(ms / 1000) });
+function fmtMetric(m) {
+  switch (m.unit) {
+    case "ms": return Math.round(m.value).toLocaleString() + " ms";
+    case "s": return m.value.toFixed(1) + " s";
+    case "%": return m.value.toFixed(1) + "%";
+    default: return String(Math.round(m.value));
+  }
+}
+let shownResult = 0;
+function renderShowcase(s) {
+  const sc = s.showcase;
+  if (!sc) return;
+  const running = sc.status.running;
+  $("scenarios").replaceChildren(...sc.catalog.map((c) => el("div", { className: "card scenario" },
+    el("h3", { textContent: t("sc_" + c.name) }),
+    el("p", { textContent: t("sc_" + c.name + "_d") }),
+    el("div", { className: "foot" },
+      el("span", { className: "dur", textContent: fmtDur(c.durationMs) }),
+      el("button", { className: "primary", textContent: t("run"), disabled: running,
+        onclick: () => post("api/scenario", { name: c.name }, t("started")) })))));
+  $("resetBtn").disabled = running;
+  $("modeAdaptive").disabled = running;
+  $("modeStatic").disabled = running;
+
+  const banner = $("banner");
+  banner.style.display = running ? "block" : "none";
+  if (running) {
+    const st = sc.status;
+    $("bannerTitle").textContent = t("running", { name: t("sc_" + st.scenario) });
+    $("bannerStep").textContent = st.step ? t("st_" + st.step, st.args || {}) : "…";
+    const pct = Math.min(100, 100 * (s.now - st.startedMs) / st.totalMs);
+    $("bannerProgress").style.width = pct.toFixed(1) + "%";
+  }
+
+  const res = sc.last;
+  $("results").style.display = res ? "block" : "none";
+  if (!res) return;
+  $("resultsTitle").textContent = t("results", { name: t("sc_" + res.scenario) });
+  $("resultsNote").textContent = res.completed ? t("results_at", { time: fmtTime(res.finishedMs) })
+    : res.error === "stopped" ? t("results_stopped") : t("results_failed", { err: res.error });
+  const byKey = Object.fromEntries(res.metrics.map((m) => [m.key, m]));
+  const cmp = $("compare");
+  if (byKey.lat_static && byKey.lat_adaptive) {
+    const rows = [["cmp_static", byKey.lat_static], ["cmp_adaptive", byKey.lat_adaptive]];
+    if (byKey.lat_ideal) rows.push(["cmp_ideal", byKey.lat_ideal]);
+    const max = Math.max(...rows.map((r) => r[1].value));
+    cmp.replaceChildren(el("div", { className: "lbl", style: { gridColumn: "1 / -1", color: "var(--muted)" }, textContent: t("cmp_note") }),
+      ...rows.flatMap(([k, m]) => [el("div", { className: "lbl", textContent: t(k) }),
+        el("div", { className: "track" }, el("div", { className: "bar", style: { width: (100 * m.value / max * 0.8).toFixed(1) + "%" } }), el("span", { className: "val", textContent: fmtMetric(m) }))]));
+    cmp.style.display = "grid";
+  } else {
+    cmp.replaceChildren();
+    cmp.style.display = "none";
+  }
+  $("metrics").replaceChildren(...res.metrics.map((m) => el("div", { className: "metric" },
+    el("div", { className: "k", textContent: t("m_" + m.key, { worker: m.worker || "" }) }),
+    el("div", { className: "v", textContent: fmtMetric(m) }))));
+}
+$("stopBtn").addEventListener("click", () => post("api/scenario/stop", {}, t("stop")));
+$("resetBtn").addEventListener("click", () => post("api/reset", {}, t("reset_done")));
+$("modeAdaptive").addEventListener("click", () => post("api/mode", { adaptive: true }, t("mode_set")));
+$("modeStatic").addEventListener("click", () => post("api/mode", { adaptive: false }, t("mode_set")));
+
 window.addEventListener("resize", () => { if (last) { renderThroughput([...last.state.workers], last); renderLatency(last); } });
+applyStatic();
 connect();
 </script>
 </body>

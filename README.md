@@ -6,7 +6,7 @@ Shardline splits each inference job across a cluster of workers in proportion to
 
 Everything runs from one small executable, with a live web dashboard where you can slow down, freeze or crash any worker and watch the cluster react.
 
-*Term project for CSIE52400 Distributed Systems, National Dong Hwa University, Fall 2026.*
+_Term project for CSIE52400 Distributed Systems, National Dong Hwa University, Fall 2026._
 
 ---
 
@@ -36,7 +36,7 @@ From a clone of this repository, run `./shardline.sh` or `.\shardline.ps1` inste
   5) Stop          — stop everything this script started
 ```
 
-The dashboard opens at **http://localhost:8080**. To skip the menu, pass the choice directly: `./shardline.sh demo`, `./shardline.sh stop`.
+The dashboard opens at **http://localhost:7473**. To skip the menu, pass the choice directly: `./shardline.sh demo`, `./shardline.sh stop`.
 
 ---
 
@@ -49,14 +49,30 @@ A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 
 - **Events:** joins, re-balances, reassigned work, suspicions, deaths and recoveries, with timestamps.
 - **Fault buttons** on every worker:
 
-| Button | What it simulates | What happens next |
-|--------|-------------------|-------------------|
-| **Slow ×3** | the machine becomes 3× slower | after ~10 s of sustained drift, its share shrinks and job latency recovers |
-| **Freeze** | the process hangs (connection open, silent) | no heartbeats → *suspected* after 6 s, *dead* after 10 s; its work is reassigned |
-| **Crash** | the process dies | connection lost → *suspected* at once, work reassigned, *dead* after 10 s; it restarts and rejoins 15 s later (in Docker: `docker start` its container) |
-| **Heal** | the machine recovers | a frozen worker comes back; a slowed one wins its share back |
+| Button      | What it simulates                           | What happens next                                                                                                                                       |
+| ----------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Slow ×3** | the machine becomes 3× slower               | after ~10 s of sustained drift, its share shrinks and job latency recovers                                                                              |
+| **Freeze**  | the process hangs (connection open, silent) | no heartbeats → _suspected_ after 6 s, _dead_ after 10 s; its work is reassigned                                                                        |
+| **Crash**   | the process dies                            | connection lost → _suspected_ at once, work reassigned, _dead_ after 10 s; it restarts and rejoins 15 s later (in Docker: `docker start` its container) |
+| **Heal**    | the machine recovers                        | a frozen worker comes back; a slowed one wins its share back                                                                                            |
 
 Every job's result is checked against an independent recomputation. You should never see a wrong or lost result, whatever you click.
+
+### Showcase
+
+The **Showcase** panel runs scripted scenarios on the live cluster with one click. Each one narrates every step on screen, then shows the numbers it measured:
+
+| Scenario | What it shows | Measured |
+|----------|---------------|----------|
+| **Guided tour** (~2.5 min) | slowdown, crash, rejoin and hang, one after another | everything below |
+| **Slowdown and adaptation** (~2 min) | a worker becomes 3× slower and later recovers | time to re-balance, shares before and after, job latency in each phase |
+| **Crash and recovery** (~45 s) | a worker process dies in the middle of a job | detection time, reassigned ranges, time to dead, time to rejoin, failed jobs |
+| **Hang detection** (~40 s) | a worker freezes with its connection still open | detection by missed heartbeats, time to dead, recovery after heal |
+| **Static vs adaptive** (~3 min) | the same 3× slowdown with a fixed plan, then an adaptive one | job latency for each, the improvement, and the best possible latency |
+
+In local test runs, static vs adaptive showed about 40 % lower job latency with re-balancing (680 ms vs 418 ms, with 371 ms the best possible). The panel also switches between adaptive and static mode, resets the cluster to a clean state, and offers `events.csv`, `throughput.csv` and `config.json` for download.
+
+The page is available in **English and Traditional Chinese (繁體中文)**: use the button at the top right. It starts in the browser's language.
 
 ---
 
@@ -71,9 +87,9 @@ Every job's result is checked against an independent recomputation. You should n
 ```
 
 - **Workers dial out.** Each worker opens one gRPC stream to the coordinator. Work goes down it; heartbeats and results come back up. Only the coordinator needs to be reachable, so workers can sit behind home routers or NAT.
-- **Proportional sharding.** A job of *N* items is split into one contiguous range per worker, sized by its share. Every worker always gets at least 1 % of the items, so its speed keeps being measured.
+- **Proportional sharding.** A job of _N_ items is split into one contiguous range per worker, sized by its share. Every worker always gets at least 1 % of the items, so its speed keeps being measured.
 - **The feedback loop.** The coordinator keeps a sliding window of each worker's measured items per second. Every 5 s it compares each worker's share of the measured throughput with the share it was assigned. If the relative difference exceeds 20 % on two consecutive checks, and no re-balance happened in the last 10 s, the coordinator re-balances to the measured shares. The new split applies from the next job.
-- **Failure detection.** A broken connection makes a worker *suspected* at once. Silence does too, after 3 missed heartbeats (6 s). After 10 s it is *dead*. Leaving cleanly removes it immediately.
+- **Failure detection.** A broken connection makes a worker _suspected_ at once. Silence does too, after 3 missed heartbeats (6 s). After 10 s it is _dead_. Leaving cleanly removes it immediately.
 - **No lost or duplicated work.** A suspected worker's unfinished ranges are split over the others under a new attempt number. Late results from the old attempt are ignored, and each item keeps the first result it receives.
 - **The workload** is a small deterministic neural network: dense layers on generated inputs. It is real CPU work, so a busy machine really does slow down, and results are bit-identical on ARM and x86, so any node can verify any other. Slower speeds are emulated by repeating the work.
 
@@ -87,29 +103,29 @@ Every role is a subcommand of the same executable:
 
 ```bash
 shardline local                                  # a whole cluster on this machine
-shardline coordinator --listen 0.0.0.0:50051 --dashboard :8080
-shardline worker --coordinator <host>:50051 --name pi5 --speed auto
-shardline client --coordinator <host>:50051 --jobs 0
+shardline coordinator --listen 0.0.0.0:7474 --dashboard :7473
+shardline worker --coordinator <host>:7474 --name pi5 --speed auto
+shardline client --coordinator <host>:7474 --jobs 0
 shardline ctl slow medium 3                      # also: freeze | crash | heal <worker>, state
 ```
 
-**Several machines.** Run `coordinator` on one machine and `worker` on the others, pointing at it; only the coordinator's ports (50051, 8080) must be open. With `--speed auto`, a worker measures its own speed with a 2-second benchmark instead of using a configured number.
+**Several machines.** Run `coordinator` on one machine and `worker` on the others, pointing at it; only the coordinator's ports (7474, 7473) must be open. With `--speed auto`, a worker measures its own speed with a 2-second benchmark instead of using a configured number.
 
 Run `shardline <command> -h` to list every flag. Each flag can also be set through an environment variable; the main ones:
 
-| Variable | Default | Meaning |
-|----------|---------|---------|
-| `COORDINATOR_ADDR` | `localhost:50051` | where workers and clients connect |
-| `SPEED_SCORE` | `50` | a worker's emulated speed (1–100), or `auto` |
-| `ADAPTIVE` | `true` | `false` turns re-balancing off |
-| `DRIFT_THRESHOLD` | `0.20` | relative drift that counts as drifting |
-| `CHECK_INTERVAL_S` / `HYSTERESIS_CHECKS` / `RESHARD_COOLDOWN_S` | `5` / `2` / `10` | how often to check, how many drifting checks in a row, minimum time between re-balances |
-| `HEARTBEAT_INTERVAL_MS` / `SUSPECT_AFTER` / `DEAD_AFTER` | `2000` / `3` / `5` | failure detection |
-| `JOIN_TOKEN` / `ADMIN_TOKEN` | empty (open) | required to join as a worker / to use the fault buttons |
-| `CRASH_RESTART_DELAY` | `0` (off) | after a crash, how long a worker waits before rejoining when it is restarted at once (Docker) |
-| `RESULTS_DIR` | `results/<timestamp>` | where the CSV metrics go |
+| Variable                                                        | Default               | Meaning                                                                                       |
+| --------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------- |
+| `COORDINATOR_ADDR`                                              | `localhost:7474`     | where workers and clients connect                                                             |
+| `SPEED_SCORE`                                                   | `50`                  | a worker's emulated speed (1–100), or `auto`                                                  |
+| `ADAPTIVE`                                                      | `true`                | `false` turns re-balancing off                                                                |
+| `DRIFT_THRESHOLD`                                               | `0.20`                | relative drift that counts as drifting                                                        |
+| `CHECK_INTERVAL_S` / `HYSTERESIS_CHECKS` / `RESHARD_COOLDOWN_S` | `5` / `2` / `10`      | how often to check, how many drifting checks in a row, minimum time between re-balances       |
+| `HEARTBEAT_INTERVAL_MS` / `SUSPECT_AFTER` / `DEAD_AFTER`        | `2000` / `3` / `5`    | failure detection                                                                             |
+| `JOIN_TOKEN` / `ADMIN_TOKEN`                                    | empty (open)          | required to join as a worker / to use the fault buttons                                       |
+| `CRASH_RESTART_DELAY`                                           | `0` (off)             | after a crash, how long a worker waits before rejoining when it is restarted at once (Docker) |
+| `RESULTS_DIR`                                                   | `results/<timestamp>` | where the CSV metrics go                                                                      |
 
-The launch scripts also read `SHARDLINE_PORT` (dashboard port, default 8080) and `SHARDLINE_GRPC_PORT` (default 50051).
+The launch scripts also read `SHARDLINE_PORT` (dashboard port, default 7473) and `SHARDLINE_GRPC_PORT` (default 7474).
 
 ---
 
@@ -117,12 +133,12 @@ The launch scripts also read `SHARDLINE_PORT` (dashboard port, default 8080) and
 
 Every run writes CSV files to its results directory: `shardline-results/` next to where you ran the script, or `results/` for the commands above.
 
-| File | Contents |
-|------|----------|
-| `events.csv` | every join, re-balance (old → new shares and drift), reassignment, suspicion, death and recovery |
+| File             | Contents                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `events.csv`     | every join, re-balance (old → new shares and drift), reassignment, suspicion, death and recovery |
 | `throughput.csv` | per worker, at every drift check: state, measured items/s, assigned share, measured share, drift |
-| `jobs.csv` | per job: latency, plan epoch, whether the result verified, how many ranges were reassigned |
-| `config.json` | the settings the coordinator ran with |
+| `jobs.csv`       | per job: latency, plan epoch, whether the result verified, how many ranges were reassigned       |
+| `config.json`    | the settings the coordinator ran with                                                            |
 
 ---
 
@@ -144,12 +160,14 @@ Inside Docker, the realistic way to slow a worker is real CPU contention: `docke
 ```bash
 deploy/deploy.sh pi@raspberrypi.local up       # build, copy, start (run again to update)
 deploy/deploy.sh pi@raspberrypi.local status   # containers and cluster state
-deploy/deploy.sh pi@raspberrypi.local open     # view the dashboard at http://localhost:8080 via SSH
+deploy/deploy.sh pi@raspberrypi.local open     # view the dashboard at http://localhost:7473 via SSH
 deploy/deploy.sh pi@raspberrypi.local token    # admin token for the dashboard's fault buttons
 deploy/deploy.sh pi@raspberrypi.local down     # stop (results are kept on the host)
 ```
 
-**Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:8080`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:8080`. Visitors can watch freely, but the fault buttons need the admin token.
+**Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:7473`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:7473`. Visitors can watch freely. Every action (fault buttons, scenarios, mode switch, reset) needs the admin token.
+
+**What a visitor can reach.** Only the dashboard. A tunnel publishes that one port, never SSH, and the dashboard can only trigger the named actions above; it runs no commands on the host. To limit who can even open the page, put the hostname behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) with an email allow-list.
 
 **Load on the host.** The client pauses 500 ms between jobs (`JOB_INTERVAL` in the host's `~/shardline/.env`). Where Docker supports CPU quotas, each container is also capped (`WORKER_CPUS`, default 0.5 of a core). Extra SSH options go in `SSH_OPTS`, for example `SSH_OPTS="-p 2222" deploy/deploy.sh …`.
 

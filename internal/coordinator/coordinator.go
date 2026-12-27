@@ -22,7 +22,8 @@ import (
 type Coordinator struct {
 	pb.UnimplementedCoordinatorServer
 
-	cfg        config.Coordinator
+	cfg        config.Coordinator // cfg.Adaptive can change at runtime (guarded by mu)
+	adaptive0  bool               // the configured mode, restored by Reset
 	log        *slog.Logger
 	det        detector.Config
 	rec        *eventlog.Recorder
@@ -98,6 +99,7 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 	}
 	return &Coordinator{
 		cfg:        cfg,
+		adaptive0:  cfg.Adaptive,
 		log:        log,
 		det:        detector.Config{Heartbeat: cfg.Heartbeat, SuspectAfter: cfg.SuspectAfter, DeadAfter: cfg.DeadAfter},
 		rec:        rec,
@@ -120,6 +122,62 @@ func (c *Coordinator) Events(n int) []eventlog.Event { return c.rec.Recent(n) }
 
 // Jobs returns up to n of the most recently finished jobs, oldest first.
 func (c *Coordinator) Jobs(n int) []eventlog.Job { return c.rec.RecentJobs(n) }
+
+// ResultsDir is where this coordinator writes its CSV metrics.
+func (c *Coordinator) ResultsDir() string { return c.cfg.ResultsDir }
+
+// Announce records an event that does not come from the cluster itself,
+// such as showcase narration.
+func (c *Coordinator) Announce(typ, details string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rec.Event(typ, "", c.epoch, details)
+}
+
+// SetAdaptive switches drift-based re-sharding on or off while running.
+func (c *Coordinator) SetAdaptive(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cfg.Adaptive == on {
+		return
+	}
+	c.cfg.Adaptive = on
+	c.mon.ResetStreak()
+	c.rec.Event(eventlog.Mode, "", c.epoch, fmt.Sprintf("adaptive=%v", on))
+	c.log.Info("mode changed", "adaptive", on)
+}
+
+// Reset heals every connected worker, forgets throughput measurements,
+// restores the plan from declared speeds and the configured mode.
+func (c *Coordinator) Reset() {
+	c.mu.Lock()
+	var open []*worker
+	for _, w := range c.workers {
+		if w.open() {
+			open = append(open, w)
+		}
+	}
+	c.mu.Unlock()
+	heal := &pb.CoordinatorMessage{Msg: &pb.CoordinatorMessage_Control{Control: &pb.WorkerControl{Action: pb.WorkerControl_HEAL}}}
+	for _, w := range open {
+		w.enqueue(heal)
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cfg.Adaptive = c.adaptive0
+	weights := map[uint32]float64{}
+	for _, w := range c.workers {
+		w.window = metrics.NewWindow(c.cfg.Window)
+		w.drift, w.actual = 0, 0
+		if w.state == pb.WorkerState_ALIVE {
+			weights[w.id] = w.speed
+		}
+	}
+	c.mon.ResetStreak()
+	c.rec.Event(eventlog.Reset, "", c.epoch, fmt.Sprintf("healed %d workers; adaptive=%v", len(open), c.cfg.Adaptive))
+	c.applyRatiosLocked(monitor.ApplyFloor(weights, c.cfg.MinShare), "RESET")
+}
 
 // History returns the per-second samples behind the dashboard's charts.
 func (c *Coordinator) History() []eventlog.Sample { return c.rec.Samples() }

@@ -1,14 +1,19 @@
 // Package dashboard serves the coordinator's web interface: one embedded
-// page, a JSON snapshot, a Server-Sent Events stream of snapshots and a
-// fault-injection endpoint.
+// page, a JSON snapshot, a Server-Sent Events stream of snapshots, CSV
+// downloads and an allow-list of actions (fault injection, showcase
+// scenarios, mode switch, reset). Nothing else on the host is reachable
+// through it.
 package dashboard
 
 import (
 	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -17,6 +22,7 @@ import (
 
 	"github.com/HSley13/shardline/internal/eventlog"
 	"github.com/HSley13/shardline/internal/pb"
+	"github.com/HSley13/shardline/internal/showcase"
 )
 
 //go:embed web/index.html
@@ -28,6 +34,13 @@ const (
 	snapshotJobs   = 20 // the latency chart uses History; these feed the tile and table
 )
 
+// downloads are the only files the dashboard serves from the results directory.
+var downloads = map[string]string{
+	"events.csv":     "text/csv",
+	"throughput.csv": "text/csv",
+	"config.json":    "application/json",
+}
+
 // Source is what the dashboard reads from and acts on (the coordinator).
 type Source interface {
 	State() *pb.ClusterState
@@ -35,129 +48,261 @@ type Source interface {
 	Jobs(n int) []eventlog.Job
 	History() []eventlog.Sample
 	ControlWorker(name string, ctl *pb.WorkerControl) error
+	SetAdaptive(on bool)
+	Reset()
+	ResultsDir() string
 }
 
 type Options struct {
-	// AdminToken, when set, is required by POST /api/control; the page then
-	// asks for it before showing fault-injection buttons as usable.
+	// AdminToken, when set, is required by every POST action; the page then
+	// asks for it before its buttons work.
 	AdminToken string
+	// Showcase runs the scripted scenarios; nil hides them.
+	Showcase *showcase.Runner
 }
 
 var jsonOpts = protojson.MarshalOptions{EmitUnpopulated: true}
 
+type showcaseView struct {
+	Catalog []showcase.Info  `json:"catalog"`
+	Status  showcase.Status  `json:"status"`
+	Last    *showcase.Result `json:"last"`
+}
+
 type snapshot struct {
-	Now     int64             `json:"now"`
-	State   json.RawMessage   `json:"state"`
-	Events  []eventlog.Event  `json:"events"`
-	Jobs    []eventlog.Job    `json:"jobs"`
-	History []eventlog.Sample `json:"history"`
-	Control string            `json:"control"` // "open" or "token"
+	Now      int64             `json:"now"`
+	State    json.RawMessage   `json:"state"`
+	Events   []eventlog.Event  `json:"events"`
+	Jobs     []eventlog.Job    `json:"jobs"`
+	History  []eventlog.Sample `json:"history"`
+	Control  string            `json:"control"` // "open" or "token"
+	Showcase *showcaseView     `json:"showcase,omitempty"`
+}
+
+type handler struct {
+	src  Source
+	opts Options
 }
 
 func Handler(src Source, opts Options) http.Handler {
-	control := "open"
-	if opts.AdminToken != "" {
-		control = "token"
-	}
-	snap := func() ([]byte, error) {
-		st, err := jsonOpts.Marshal(src.State())
-		if err != nil {
-			return nil, err
-		}
-		return json.Marshal(snapshot{
-			Now:     time.Now().UnixMilli(),
-			State:   st,
-			Events:  nonNil(src.Events(snapshotEvents)),
-			Jobs:    nonNil(src.Jobs(snapshotJobs)),
-			History: nonNil(src.History()),
-			Control: control,
-		})
-	}
-
+	h := &handler{src: src, opts: opts}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(page)
 	})
-	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
-		b, err := snap()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Write(b)
-	})
-	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
-		flusher, ok := w.(http.Flusher)
-		if !ok {
-			http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Accel-Buffering", "no") // keep reverse proxies from buffering the stream
-		t := time.NewTicker(pushEvery)
-		defer t.Stop()
-		for {
-			b, err := snap()
-			if err != nil {
-				return
-			}
-			if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
-				return
-			}
-			flusher.Flush()
-			select {
-			case <-t.C:
-			case <-r.Context().Done():
-				return
-			}
-		}
-	})
-	mux.HandleFunc("POST /api/control", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Worker string  `json:"worker"`
-			Action string  `json:"action"`
-			Factor float64 `json:"factor"`
-			Token  string  `json:"token"`
-		}
-		// Requiring a JSON body means a cross-site form post cannot trigger it.
-		if r.Header.Get("Content-Type") != "application/json" {
-			http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
-			return
-		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		if opts.AdminToken != "" && subtle.ConstantTimeCompare([]byte(opts.AdminToken), []byte(req.Token)) != 1 {
-			http.Error(w, "invalid admin token", http.StatusForbidden)
-			return
-		}
-		action, ok := pb.WorkerControl_Action_value[req.Action]
-		if !ok {
-			http.Error(w, fmt.Sprintf("unknown action %q", req.Action), http.StatusBadRequest)
-			return
-		}
-		ctl := &pb.WorkerControl{Action: pb.WorkerControl_Action(action), Factor: req.Factor}
-		if ctl.Action == pb.WorkerControl_SLOW && req.Factor < 1 {
-			http.Error(w, "slow needs a factor ≥ 1", http.StatusBadRequest)
-			return
-		}
-		if err := src.ControlWorker(req.Worker, ctl); err != nil {
-			code := http.StatusBadRequest
-			if status.Code(err) == codes.NotFound {
-				code = http.StatusNotFound
-			}
-			http.Error(w, status.Convert(err).Message(), code)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
+	mux.HandleFunc("GET /api/state", h.state)
+	mux.HandleFunc("GET /events", h.stream)
+	mux.HandleFunc("GET /api/download/{file}", h.download)
+	mux.HandleFunc("POST /api/control", h.control)
+	mux.HandleFunc("POST /api/scenario", h.scenario)
+	mux.HandleFunc("POST /api/scenario/stop", h.scenarioStop)
+	mux.HandleFunc("POST /api/mode", h.mode)
+	mux.HandleFunc("POST /api/reset", h.reset)
 	return mux
+}
+
+func (h *handler) snapshot() ([]byte, error) {
+	st, err := jsonOpts.Marshal(h.src.State())
+	if err != nil {
+		return nil, err
+	}
+	s := snapshot{
+		Now:     time.Now().UnixMilli(),
+		State:   st,
+		Events:  nonNil(h.src.Events(snapshotEvents)),
+		Jobs:    nonNil(h.src.Jobs(snapshotJobs)),
+		History: nonNil(h.src.History()),
+		Control: "open",
+	}
+	if h.opts.AdminToken != "" {
+		s.Control = "token"
+	}
+	if sc := h.opts.Showcase; sc != nil {
+		s.Showcase = &showcaseView{Catalog: sc.Catalog(), Status: sc.Status(), Last: sc.Last()}
+	}
+	return json.Marshal(s)
+}
+
+func (h *handler) state(w http.ResponseWriter, r *http.Request) {
+	b, err := h.snapshot()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(b)
+}
+
+func (h *handler) stream(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no") // keep reverse proxies from buffering the stream
+	t := time.NewTicker(pushEvery)
+	defer t.Stop()
+	for {
+		b, err := h.snapshot()
+		if err != nil {
+			return
+		}
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
+			return
+		}
+		flusher.Flush()
+		select {
+		case <-t.C:
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (h *handler) download(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("file")
+	ctype, ok := downloads[name]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := os.ReadFile(filepath.Join(h.src.ResultsDir(), name))
+	if err != nil {
+		http.Error(w, "not available yet", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="shardline-%s"`, name))
+	w.Write(b)
+}
+
+// action decodes a JSON action body into v and checks its admin token. It
+// writes the error response itself and reports whether to proceed.
+func (h *handler) action(w http.ResponseWriter, r *http.Request, v any, token func() string) bool {
+	// Requiring a JSON body means a cross-site form post cannot trigger it.
+	if r.Header.Get("Content-Type") != "application/json" {
+		http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
+		return false
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(v); err != nil {
+		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	if h.opts.AdminToken != "" && subtle.ConstantTimeCompare([]byte(h.opts.AdminToken), []byte(token())) != 1 {
+		http.Error(w, "invalid admin token", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+func (h *handler) control(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Worker string  `json:"worker"`
+		Action string  `json:"action"`
+		Factor float64 `json:"factor"`
+		Token  string  `json:"token"`
+	}
+	if !h.action(w, r, &req, func() string { return req.Token }) {
+		return
+	}
+	action, ok := pb.WorkerControl_Action_value[req.Action]
+	if !ok {
+		http.Error(w, fmt.Sprintf("unknown action %q", req.Action), http.StatusBadRequest)
+		return
+	}
+	ctl := &pb.WorkerControl{Action: pb.WorkerControl_Action(action), Factor: req.Factor}
+	if ctl.Action == pb.WorkerControl_SLOW && req.Factor < 1 {
+		http.Error(w, "slow needs a factor ≥ 1", http.StatusBadRequest)
+		return
+	}
+	if err := h.src.ControlWorker(req.Worker, ctl); err != nil {
+		code := http.StatusBadRequest
+		if status.Code(err) == codes.NotFound {
+			code = http.StatusNotFound
+		}
+		http.Error(w, status.Convert(err).Message(), code)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) scenario(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name  string `json:"name"`
+		Token string `json:"token"`
+	}
+	if !h.action(w, r, &req, func() string { return req.Token }) {
+		return
+	}
+	if h.opts.Showcase == nil {
+		http.NotFound(w, r)
+		return
+	}
+	switch err := h.opts.Showcase.Start(req.Name); {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, showcase.ErrUnknown):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	default: // busy, or too few workers
+		http.Error(w, err.Error(), http.StatusConflict)
+	}
+}
+
+func (h *handler) scenarioStop(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if !h.action(w, r, &req, func() string { return req.Token }) {
+		return
+	}
+	if h.opts.Showcase != nil {
+		h.opts.Showcase.Stop()
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) mode(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Adaptive bool   `json:"adaptive"`
+		Token    string `json:"token"`
+	}
+	if !h.action(w, r, &req, func() string { return req.Token }) {
+		return
+	}
+	if h.busy(w) {
+		return
+	}
+	h.src.SetAdaptive(req.Adaptive)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) reset(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if !h.action(w, r, &req, func() string { return req.Token }) {
+		return
+	}
+	if h.busy(w) {
+		return
+	}
+	h.src.Reset()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// busy refuses manual mode changes and resets while a scenario is running,
+// so they cannot skew its measurements.
+func (h *handler) busy(w http.ResponseWriter) bool {
+	if h.opts.Showcase != nil && h.opts.Showcase.Status().Running {
+		http.Error(w, showcase.ErrBusy.Error(), http.StatusConflict)
+		return true
+	}
+	return false
 }
 
 func nonNil[T any](s []T) []T {
