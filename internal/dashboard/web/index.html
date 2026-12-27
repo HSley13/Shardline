@@ -195,6 +195,7 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 .tooltip .pin { color: var(--muted); font-size: 11px; margin-top: 4px; }
 .results { margin-top: 12px; display: none; }
 .results h3 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+.results .row1 { display: flex; align-items: flex-start; gap: 10px; }
 .results .note { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; }
 .metric .k { color: var(--ink-2); font-size: 12px; }
@@ -310,7 +311,7 @@ button.primary:hover { opacity: .85; background: var(--ink); }
       <ol id="liveTimeline"></ol>
     </div>
     <div class="card results" id="results" aria-live="polite">
-      <h3 id="resultsTitle"></h3>
+      <div class="row1"><h3 id="resultsTitle"></h3><span class="spacer"></span><button type="button" id="resultsClose" data-i18n="close">Close</button></div>
       <div class="note" id="resultsNote"></div>
       <div class="compare" id="compare"></div>
       <div class="metrics" id="metrics"></div>
@@ -1192,6 +1193,10 @@ function renderLive(s) {
   }));
   if (stick) list.scrollTop = list.scrollHeight;
 }
+$("resultsClose").addEventListener("click", () => {
+  if (last && last.showcase && last.showcase.last) closedResult = last.showcase.last.finishedMs;
+  $("results").style.display = "none";
+});
 $("liveClose").addEventListener("click", () => { if (liveF) dismissedAt = liveF.since; liveF = null; $("live").style.display = "none"; });
 
 // ---- showcase ----------------------------------------------------------
@@ -1204,7 +1209,8 @@ function fmtMetric(m) {
     default: return String(Math.round(m.value));
   }
 }
-let shownResult = 0;
+// Finish time of the results card the viewer closed; the next scenario's results show again.
+let closedResult = 0;
 function renderShowcase(s) {
   const sc = s.showcase;
   if (!sc) return;
@@ -1241,8 +1247,9 @@ function renderShowcase(s) {
   }
 
   const res = sc.last;
-  $("results").style.display = res ? "block" : "none";
-  if (!res) return;
+  const showRes = res && res.finishedMs !== closedResult;
+  $("results").style.display = showRes ? "block" : "none";
+  if (!showRes) return;
   $("resultsTitle").textContent = t("results", { name: t("sc_" + res.scenario) });
   $("resultsNote").textContent = res.completed ? t("results_at", { time: fmtTime(res.finishedMs) })
     : res.error === "stopped" ? t("results_stopped") : t("results_failed", { err: res.error });
