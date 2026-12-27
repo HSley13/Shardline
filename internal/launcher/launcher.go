@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"sync"
@@ -53,6 +54,8 @@ func Run(ctx context.Context, cfg config.Local, log *slog.Logger) error {
 		"--listen", cfg.ListenAddr,
 		"--dashboard", cfg.DashboardAddr,
 		"--results", cfg.ResultsDir,
+		// Accounts live next to the run folders, so they persist across runs.
+		"--users", filepath.Join(filepath.Dir(cfg.ResultsDir), "users.json"),
 		"--adaptive="+strconv.FormatBool(cfg.Adaptive))
 	if err := coord.Start(); err != nil {
 		return err

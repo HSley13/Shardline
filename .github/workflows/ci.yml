@@ -80,7 +80,7 @@ jobs:
           make build
           sh ./shardline.sh local --binary
           sleep 15
-          curl -fs localhost:8099/api/state | grep -q '"jobsCompleted"'
+          curl -fs localhost:8099/healthz | grep -Eq '"jobsCompleted":[1-9]'
           sh ./shardline.sh stop --binary
           sleep 2
           if pgrep -fl 'bin/shardline'; then echo "processes left after stop"; exit 1; fi
@@ -91,8 +91,8 @@ jobs:
           go build -o bin/shardline.exe ./cmd/shardline
           ./shardline.ps1 local --binary
           Start-Sleep -Seconds 15
-          $s = Invoke-RestMethod http://localhost:8099/api/state
-          if ($s.state.jobsCompleted -lt 1) { throw "no jobs completed" }
+          $s = Invoke-RestMethod http://localhost:8099/healthz
+          if ($s.jobsCompleted -lt 1) { throw "no jobs completed" }
           ./shardline.ps1 stop --binary
           Start-Sleep -Seconds 2
           if (Get-Process shardline -ErrorAction SilentlyContinue) { throw "processes left after stop" }
@@ -106,7 +106,7 @@ jobs:
         run: |
           ./shardline.ps1 local --binary
           Start-Sleep -Seconds 10
-          Invoke-WebRequest -UseBasicParsing http://localhost:8099/api/state | Out-Null
+          Invoke-WebRequest -UseBasicParsing http://localhost:8099/healthz | Out-Null
           ./shardline.ps1 stop --binary
           Start-Sleep -Seconds 2
           if (Get-Process shardline -ErrorAction SilentlyContinue) { throw "processes left after stop" }

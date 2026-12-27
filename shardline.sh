@@ -193,7 +193,7 @@ show_log() {
 }
 
 wait_ready() {
-  url="http://127.0.0.1:$PORT/api/state"
+  url="http://127.0.0.1:$PORT/healthz"
   i=0
   while ! curl -fs --max-time 2 "$url" >/dev/null 2>&1; do
     if [ "$MODE" = binary ] && [ -f "$PIDFILE" ] && ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
