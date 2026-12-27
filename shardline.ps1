@@ -1,7 +1,7 @@
 # Shardline - one-command launcher for Windows.
 #
 #   irm https://raw.githubusercontent.com/HSley13/shardline/main/shardline.ps1 | iex
-#   .\shardline.ps1 [local|demo|live|join|stop] [-Docker|-Binary] [-Offline]
+#   .\shardline.ps1 [local|demo|live|stop] [-Docker|-Binary] [-Offline]
 #
 # Docker mode runs every node in its own container; binary mode (used when
 # Docker is not available) downloads one self-contained executable and runs
@@ -24,9 +24,7 @@ $Image     = 'ghcr.io/hsley13/shardline'
 $Port      = Get-Setting 'SHARDLINE_PORT' '7473'
 $GrpcPort  = Get-Setting 'SHARDLINE_GRPC_PORT' '7474'
 $HomeDir   = Get-Setting 'SHARDLINE_HOME' (Join-Path $env:USERPROFILE '.shardline')
-$LiveUrl   = Get-Setting 'SHARDLINE_LIVE_URL' ''
-$LiveGrpc  = Get-Setting 'SHARDLINE_LIVE_GRPC' ''
-$LiveToken = Get-Setting 'SHARDLINE_LIVE_TOKEN' ''
+$LiveUrl   = Get-Setting 'SHARDLINE_LIVE_URL' 'https://shardline.hslay13.online'
 $NoBrowser = Get-Setting 'SHARDLINE_NO_BROWSER' ''
 
 # Repository checkout, when the script runs from one.
@@ -60,7 +58,7 @@ function Quiet {
 $Cmd = ''; $Mode = ''; $Offline = $false
 foreach ($a in $args) {
     switch -Regex ($a) {
-        '^(local|demo|live|join|stop)$' { $Cmd = $a }
+        '^(local|demo|live|stop)$' { $Cmd = $a }
         '^-{1,2}docker$'  { $Mode = 'docker' }
         '^-{1,2}binary$'  { $Mode = 'binary' }
         '^-{1,2}offline$' { $Offline = $true }
@@ -300,19 +298,10 @@ function Start-Demo {
 }
 
 function Start-Live {
-    if (-not $LiveUrl) { Fail 'the live cluster URL is not configured in this version (set SHARDLINE_LIVE_URL)' }
+    if (-not $LiveUrl) { Fail 'no live cluster URL configured (set SHARDLINE_LIVE_URL)' }
     Open-Url $LiveUrl
 }
 
-function Join-Live {
-    if (-not $LiveGrpc) { Fail 'joining the live cluster is not available in this version' }
-    $script:Mode = 'binary'
-    Get-Binary
-    $name = "guest-$env:COMPUTERNAME".ToLower()
-    Info "Joining the live cluster as worker '$name'. Ctrl-C to leave."
-    if ($LiveUrl) { Open-Url $LiveUrl }
-    & $script:Bin worker --coordinator $LiveGrpc --token $LiveToken --name $name --speed auto
-}
 
 function Stop-All {
     Stop-BinaryCluster
@@ -325,12 +314,11 @@ if (-not $Cmd) {
     Write-Host ''
     Write-Host '  1) Run locally   - start a cluster on this machine and open the dashboard'
     Write-Host '  2) Demo          - like 1, then play the scenario: slowdown, crash, rejoin, hang, recovery'
-    Write-Host '  3) Live cluster  - open the dashboard of the real cluster (Raspberry Pi 5 + 2 servers)'
-    Write-Host '  4) Join live     - make this computer a worker in the live cluster'
-    Write-Host '  5) Stop          - stop everything this script started'
+    Write-Host '  3) Live cluster  - open the dashboard of the cluster running on a Raspberry Pi 5'
+    Write-Host '  4) Stop          - stop everything this script started'
     Write-Host ''
-    switch (Read-Host '  Choose [1-5]') {
-        '1' { $Cmd = 'local' } '2' { $Cmd = 'demo' } '3' { $Cmd = 'live' } '4' { $Cmd = 'join' } '5' { $Cmd = 'stop' }
+    switch (Read-Host '  Choose [1-4]') {
+        '1' { $Cmd = 'local' } '2' { $Cmd = 'demo' } '3' { $Cmd = 'live' } '4' { $Cmd = 'stop' }
         default { Fail 'no choice made' }
     }
 }
@@ -339,7 +327,6 @@ switch ($Cmd) {
     'local' { Start-Local }
     'demo'  { Start-Demo }
     'live'  { Start-Live }
-    'join'  { Join-Live }
     'stop'  { Stop-All }
 }
 # Leave a clean exit code: a native command above may have set a failing one.

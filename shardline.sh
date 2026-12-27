@@ -2,7 +2,7 @@
 # Shardline — one-command launcher for macOS and Linux.
 #
 #   curl -fsSL https://raw.githubusercontent.com/HSley13/shardline/main/shardline.sh | sh
-#   ./shardline.sh [local|demo|live|join|stop] [--docker|--binary] [--offline]
+#   ./shardline.sh [local|demo|live|stop] [--docker|--binary] [--offline]
 #
 # Docker mode runs every node in its own container; binary mode (used when
 # Docker is not available) downloads one self-contained executable and runs
@@ -16,9 +16,7 @@ PORT="${SHARDLINE_PORT:-7473}"
 GRPC_PORT="${SHARDLINE_GRPC_PORT:-7474}"
 HOME_DIR="${SHARDLINE_HOME:-$HOME/.shardline}"
 # The live cluster. Empty until it is deployed.
-LIVE_URL="${SHARDLINE_LIVE_URL:-}"
-LIVE_GRPC="${SHARDLINE_LIVE_GRPC:-}"
-LIVE_TOKEN="${SHARDLINE_LIVE_TOKEN:-}"
+LIVE_URL="${SHARDLINE_LIVE_URL:-https://shardline.hslay13.online}"
 
 SRC_DIR=""   # repository checkout, when the script runs from one
 case "$0" in
@@ -255,18 +253,10 @@ run_demo() {
 }
 
 run_live() {
-  [ -n "$LIVE_URL" ] || die "the live cluster URL is not configured in this version (set SHARDLINE_LIVE_URL)"
+  [ -n "$LIVE_URL" ] || die "no live cluster URL configured (set SHARDLINE_LIVE_URL)"
   open_url "$LIVE_URL"
 }
 
-run_join() {
-  [ -n "$LIVE_GRPC" ] || die "joining the live cluster is not available in this version"
-  MODE=binary
-  ensure_binary
-  info "Joining the live cluster as worker '$(hostname)'. Watch: $LIVE_URL  (Ctrl-C to leave)"
-  [ -z "$LIVE_URL" ] || open_url "$LIVE_URL"
-  exec "$BIN" worker --coordinator "$LIVE_GRPC" --token "$LIVE_TOKEN" --name "guest-$(hostname | cut -d. -f1)" --speed auto
-}
 
 run_stop() {
   stop_binary
@@ -279,14 +269,13 @@ menu() {
   say ""
   say "  1) Run locally   — start a cluster on this machine and open the dashboard"
   say "  2) Demo          — like 1, then play the scenario: slowdown → crash → rejoin → hang → recovery"
-  say "  3) Live cluster  — open the dashboard of the real cluster (Raspberry Pi 5 + 2 servers)"
-  say "  4) Join live     — make this computer a worker in the live cluster"
-  say "  5) Stop          — stop everything this script started"
+  say "  3) Live cluster  — open the dashboard of the cluster running on a Raspberry Pi 5"
+  say "  4) Stop          — stop everything this script started"
   say ""
-  printf '  Choose [1-5]: '
+  printf '  Choose [1-4]: '
   read -r choice </dev/tty || choice=""
   case "$choice" in
-    1) CMD="local" ;; 2) CMD="demo" ;; 3) CMD="live" ;; 4) CMD="join" ;; 5) CMD="stop" ;;
+    1) CMD="local" ;; 2) CMD="demo" ;; 3) CMD="live" ;; 4) CMD="stop" ;;
     *) die "no choice made" ;;
   esac
 }
@@ -294,7 +283,7 @@ menu() {
 CMD=""
 for arg in "$@"; do
   case "$arg" in
-    local|demo|live|join|stop) CMD=$arg ;;
+    local|demo|live|stop) CMD=$arg ;;
     --docker) MODE=docker ;;
     --binary) MODE=binary ;;
     --offline) OFFLINE=1 ;;
@@ -311,6 +300,5 @@ case "$CMD" in
   local) run_local ;;
   demo) run_demo ;;
   live) run_live ;;
-  join) run_join ;;
   stop) run_stop ;;
 esac
