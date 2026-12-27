@@ -12,7 +12,8 @@
 #   standby   stop running jobs until someone presses Start (e.g. before handing in)
 #   logs      follow the logs (Ctrl-C to stop)
 #   open      forward the dashboard to http://localhost:7473 on this machine
-#   token     print the admin token the dashboard's fault buttons ask for
+#   invite    print the invite code needed to create a dashboard account
+#   token     print the admin token for shardline ctl (start, standby, faults)
 #   tunnel    store a Cloudflare tunnel token (prompted) and run cloudflared with the cluster
 #
 # Environment: SSH_OPTS (extra ssh options, e.g. "-p 2222 -i ~/.ssh/pi"),
@@ -76,7 +77,7 @@ cmd_up() {
   cp "$HERE/Dockerfile" "$HERE/docker-compose.yml" "$HERE/docker-compose.cpu.yml" "$HERE/docker-compose.memory.yml" "$stage/"
 
   info "Copying to $HOST:~/${REMOTE_DIR}…"
-  on_host "mkdir -p $REMOTE_DIR/results && rm -f $REMOTE_DIR/docker-compose.limits.yml"
+  on_host "mkdir -p $REMOTE_DIR/results $REMOTE_DIR/data && rm -f $REMOTE_DIR/docker-compose.limits.yml"
   # macOS tar (bsdtar) would add Apple extended attributes that GNU tar on
   # the host warns about.
   set -- -C "$stage" -cf - .
@@ -84,11 +85,17 @@ cmd_up() {
   # shellcheck disable=SC2086
   COPYFILE_DISABLE=1 tar "$@" | ssh $SSH_OPTS "$HOST" "tar -C $REMOTE_DIR -xf -"
 
-  # First deploy: generate the admin token. Later deploys keep .env as it is.
+  # First deploy: generate the admin token and the invite code. Later
+  # deploys keep .env as it is.
   if ! in_dir 'grep -q "^ADMIN_TOKEN=" .env 2>/dev/null'; then
     token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
     printf '%s' "$token" | set_env ADMIN_TOKEN -
-    info "Generated an admin token for the fault buttons (see: deploy.sh $HOST token)"
+    info "Generated an admin token for shardline ctl (see: deploy.sh $HOST token)"
+  fi
+  if ! in_dir 'grep -q "^INVITE_CODE=" .env 2>/dev/null'; then
+    code=$(od -An -tx1 -N5 /dev/urandom | tr -d ' \n')
+    printf '%s' "$code" | set_env INVITE_CODE -
+    info "Generated an invite code for creating dashboard accounts (see: deploy.sh $HOST invite)"
   fi
   # Caps only where the host can enforce them.
   dinfo=$(on_host 'docker info 2>&1')
@@ -120,7 +127,7 @@ EOF
 
 wait_ready() {
   i=0
-  until in_dir 'docker compose exec -T coordinator wget -qO /dev/null http://localhost:7473/api/state' >/dev/null 2>&1; do
+  until in_dir 'docker compose exec -T coordinator wget -qO /dev/null http://localhost:7473/healthz' >/dev/null 2>&1; do
     i=$((i + 1))
     [ $i -lt 60 ] || die "the coordinator did not come up; see: $0 $HOST logs"
     sleep 1
@@ -143,6 +150,7 @@ case "$CMD" in
     in_dir "docker compose exec -T coordinator shardline ctl --coordinator localhost:7474 $CMD" ;;
   logs) in_dir 'docker compose logs -f --tail=50' ;;
   token) in_dir 'sed -n "s/^ADMIN_TOKEN=//p" .env' ;;
+  invite) in_dir 'sed -n "s/^INVITE_CODE=//p" .env' ;;
   open)
     port=${LOCAL_PORT:-7473}
     info "Dashboard: http://localhost:$port   (Ctrl-C to stop forwarding)"
@@ -162,5 +170,5 @@ case "$CMD" in
     in_dir 'docker compose up -d'
     info "cloudflared is running. In the Cloudflare dashboard, set the tunnel's public hostname service to http://coordinator:7473"
     ;;
-  *) die "unknown command: $CMD (try: up, down, restart, status, start, standby, logs, open, token, tunnel)" ;;
+  *) die "unknown command: $CMD (try: up, down, restart, status, start, standby, logs, open, invite, token, tunnel)" ;;
 esac

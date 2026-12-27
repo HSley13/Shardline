@@ -31,10 +31,12 @@ services:
       # visitor always finds a fresh cluster and starts the run (epoch 0).
       START_STANDBY: "true"
       IDLE_STANDBY: ${IDLE_STANDBY:-15m}
+      # Dashboard accounts persist in ./data; registering needs the invite code.
+      INVITE_CODE: ${INVITE_CODE:-}
     ports:
       - "${SHARDLINE_BIND:-127.0.0.1}:${SHARDLINE_PORT:-7473}:7473"
       - "127.0.0.1:${SHARDLINE_GRPC_PORT:-7474}:7474"
-    volumes: ["./results:/app/results"]
+    volumes: ["./results:/app/results", "./data:/app/data"]
 
   worker-fast:
     <<: *worker

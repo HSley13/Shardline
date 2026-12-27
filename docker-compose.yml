@@ -20,9 +20,10 @@ services:
     ports: ["${SHARDLINE_GRPC_PORT:-7474}:7474", "${SHARDLINE_PORT:-7473}:7473"]
     environment:
       RESULTS_DIR: /app/results/docker
+      USERS_FILE: /app/results/users.json
     volumes: ["./results:/app/results"]
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:7473/api/state"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:7473/healthz"]
       interval: 2s
       retries: 15
 

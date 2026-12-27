@@ -240,7 +240,7 @@ function Wait-Ready {
     # 127.0.0.1 rather than localhost: on Windows, localhost tries IPv6 first.
     $deadline = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $deadline) {
-        try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$Port/api/state" | Out-Null; return } catch { }
+        try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$Port/healthz" | Out-Null; return } catch { }
         if (($Mode -eq 'binary') -and (Test-Path $PidFile)) {
             $procId = ((Get-Content $PidFile -Raw).Trim() -split '\|', 2)[0]
             if (-not (Get-Process -Id $procId -ErrorAction SilentlyContinue)) {
