@@ -76,6 +76,47 @@ The page is available in **English and Traditional Chinese (繁體中文)**: use
 
 ---
 
+## A tour in pictures
+
+All screenshots come from a real local cluster: four workers with speeds 100, 60, 25 and 10.
+
+**Standby.** A deployed cluster waits until a visitor starts a fresh run: plan epoch 0, empty charts, a new results folder.
+
+![Standby screen with the "Start a fresh run" button](docs/screenshots/01-standby.png)
+
+**A running cluster.** Summary tiles, the showcase panel and one card per worker. On each card, the bar is the worker's measured share of the throughput and the tick is the share it was assigned. When they line up, the plan matches reality.
+
+![Dashboard of a running cluster](docs/screenshots/02-overview.png)
+
+**A scenario in progress.** One worker was made 3× slower. After two drift checks, the coordinator re-balanced it, and the banner narrates each step.
+
+![The "Slowdown and adaptation" scenario running](docs/screenshots/03-scenario-running.png)
+
+**What the charts show.** The slowed worker's throughput drops. Job latency jumps to about 700 ms, falls back to about 380 ms once the work is re-balanced (vertical line), and the worker's share returns after it heals.
+
+![Throughput and latency charts during a slowdown](docs/screenshots/05-charts.png)
+
+![Results of the slowdown scenario](docs/screenshots/04-results-adaptation.png)
+
+**A crash.** The crashed worker is *suspected* the moment its connection breaks. Its unfinished range is reassigned to the others, and its share is spread over them, so no job fails.
+
+![A worker suspected after a crash](docs/screenshots/06-worker-crash.png)
+
+![Event log of the crash](docs/screenshots/07-events.png)
+
+**Static vs adaptive.** The same 3× slowdown, first with a fixed plan, then with re-balancing. The measured latencies are shown next to the best any plan could do.
+
+![Static vs adaptive results](docs/screenshots/08-results-compare.png)
+
+**繁體中文 and phones.** The whole page is translated, and it works on a phone, in light or dark mode.
+
+<p>
+  <img src="docs/screenshots/09-chinese.png" alt="Dashboard in Traditional Chinese" width="68%">
+  <img src="docs/screenshots/10-phone-dark.png" alt="Dashboard on a phone in dark mode" width="28%">
+</p>
+
+---
+
 ## How it works
 
 ```
