@@ -157,11 +157,17 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 .compare .bar { height: 14px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 2px; }
 .compare .val { font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .hint { color: var(--muted); font-size: 12px; }
+.standby { display: none; margin-bottom: 20px; padding: 22px 24px; }
+.standby h2 { font-size: 20px; color: var(--ink); margin: 0 0 6px; letter-spacing: 0; }
+.standby p { margin: 0 0 14px; color: var(--ink-2); max-width: 720px; }
+.standby button.primary { font-size: 14px; padding: 8px 18px; }
+.standby .hint { margin-left: 12px; display: inline; }
 @media (max-width: 860px) {
   .tiles { grid-template-columns: repeat(3, 1fr); }
   .tile.hero { grid-column: 1 / -1; }
   .tile .value { font-size: 22px; }
   .charts { grid-template-columns: 1fr; }
+  .standby .hint { display: block; margin: 10px 0 0; }
 }
 </style>
 </head>
@@ -179,6 +185,13 @@ button.primary:hover { opacity: .85; background: var(--ink); }
     <button class="lang" id="langBtn" type="button" aria-label="Language">中文</button>
   </header>
 
+  <section class="card standby" id="standbyPanel" aria-live="polite">
+    <h2 data-i18n="standby_title">The cluster is on standby</h2>
+    <p data-i18n="standby_text">The workers are connected but idle. Start a fresh run: the plan epoch begins at 0, the workers join one by one, and every chart, metric and CSV file starts empty.</p>
+    <button type="button" class="primary" id="startBtn" data-i18n="start_fresh">Start a fresh run</button>
+    <span class="hint" id="startHint" data-i18n="token_hint"></span>
+  </section>
+
   <section class="tiles" aria-label="Summary">
     <div class="card tile hero"><div class="label" data-i18n="tile_latency">Median job latency, last 20 jobs</div><div class="value" id="latency">–</div><div class="note" id="latencyNote">&nbsp;</div></div>
     <div class="card tile"><div class="label" data-i18n="tile_jobs">Jobs completed</div><div class="value" id="jobs">–</div></div>
@@ -192,6 +205,8 @@ button.primary:hover { opacity: .85; background: var(--ink); }
       <span class="ctl-label" data-i18n="mode_label">Mode</span>
       <span class="seg"><button type="button" id="modeAdaptive" data-i18n="mode_adaptive">Adaptive</button><button type="button" id="modeStatic" data-i18n="mode_static">Static</button></span>
       <button type="button" id="resetBtn" data-i18n="reset">Reset cluster</button>
+      <button type="button" id="restartBtn" data-i18n="restart_fresh">Restart fresh</button>
+      <button type="button" id="standbyBtn" data-i18n="standby_btn">Standby</button>
       <span class="downloads"><span class="ctl-label" data-i18n="downloads">Download data</span>&nbsp;
         <a href="api/download/events.csv">events.csv</a><a href="api/download/throughput.csv">throughput.csv</a><a href="api/download/config.json">config.json</a></span>
       <span class="hint" id="tokenHint" data-i18n="token_hint"></span>
@@ -271,7 +286,12 @@ const I18N = {
   en: {
     subtitle: "Adaptive distributed inference scheduler", token: "Admin token",
     live: "Live", reconnecting: "Reconnecting…", connecting: "Connecting…",
-    mode_on: "Adaptive re-sharding", mode_off: "Static baseline",
+    mode_on: "Adaptive re-sharding", mode_off: "Static baseline", mode_standby: "Standby",
+    standby_title: "The cluster is on standby",
+    standby_text: "The workers are connected but idle. Start a fresh run: the plan epoch begins at 0, the workers join one by one, and every chart, metric and CSV file starts empty.",
+    start_fresh: "Start a fresh run", restart_fresh: "Restart fresh", standby_btn: "Standby",
+    started_fresh: "Fresh run started", standby_done: "Cluster on standby",
+    ev_START: "Fresh run", ev_STANDBY: "Standby",
     tile_latency: "Median job latency, last 20 jobs", tile_jobs: "Jobs completed", tile_alive: "Workers alive", tile_epoch: "Plan epoch",
     lat_failed: "{failed} of the last {n} jobs failed", lat_ok: "all recent jobs succeeded", lat_wait: "waiting for jobs", epoch_last: "last: {reason}",
     showcase: "Showcase", showcase_desc: "One click runs a scripted scenario on the live cluster, narrates each step and measures the result.",
@@ -324,7 +344,12 @@ const I18N = {
   zh: {
     subtitle: "自適應分散式推論排程器", token: "管理員權杖",
     live: "即時連線", reconnecting: "重新連線中…", connecting: "連線中…",
-    mode_on: "自適應重新分片", mode_off: "靜態基準",
+    mode_on: "自適應重新分片", mode_off: "靜態基準", mode_standby: "待命中",
+    standby_title: "叢集待命中",
+    standby_text: "工作節點已連線但閒置。開始新的執行後，分片計畫版本從 0 開始，工作節點逐一加入，所有圖表、指標與 CSV 檔案都從空白開始。",
+    start_fresh: "開始新的執行", restart_fresh: "重新開始", standby_btn: "待命",
+    started_fresh: "已開始新的執行", standby_done: "叢集已進入待命",
+    ev_START: "新的執行", ev_STANDBY: "待命",
     tile_latency: "工作延遲中位數（最近 20 筆）", tile_jobs: "已完成工作", tile_alive: "存活的工作節點", tile_epoch: "分片計畫版本",
     lat_failed: "最近 {n} 筆工作中有 {failed} 筆失敗", lat_ok: "最近的工作全部成功", lat_wait: "等待工作中", epoch_last: "最近：{reason}",
     showcase: "展示情境", showcase_desc: "一鍵在運作中的叢集上執行預設情境，逐步解說並量測結果。",
@@ -435,7 +460,11 @@ function render(s) {
   $("epoch").textContent = st.planEpoch;
   const lastReshard = [...s.events].reverse().find((e) => e.type === "RESHARD");
   $("epochNote").textContent = lastReshard ? t("epoch_last", { reason: reasonText((lastReshard.details.match(/reason=(\S+)/) || [, ""])[1]) }) : " ";
-  $("mode").textContent = t(st.adaptive ? "mode_on" : "mode_off");
+  $("mode").textContent = t(st.standby ? "mode_standby" : st.adaptive ? "mode_on" : "mode_off");
+  $("standbyPanel").style.display = st.standby ? "block" : "none";
+  $("startHint").style.display = s.control === "token" ? "" : "none";
+  $("standbyBtn").style.display = st.standby ? "none" : "";
+  $("restartBtn").style.display = st.standby ? "none" : "";
   $("token").style.display = s.control === "token" ? "inline-flex" : "none";
   $("tokenHint").style.display = s.control === "token" ? "inline" : "none";
   $("modeAdaptive").setAttribute("aria-pressed", String(st.adaptive));
@@ -451,7 +480,7 @@ function render(s) {
 // ---- workers -----------------------------------------------------------
 function renderWorkers(workers, control) {
   const box = $("workers");
-  const busy = !!(last && last.showcase && last.showcase.status.running);
+  const busy = !!(last && ((last.showcase && last.showcase.status.running) || last.state.standby));
   box.replaceChildren(...workers.map((w) => {
     const st = STATUS[w.state] || STATUS.DEAD;
     const color = `var(${slotFor(w.name)})`;
@@ -668,7 +697,7 @@ let shownResult = 0;
 function renderShowcase(s) {
   const sc = s.showcase;
   if (!sc) return;
-  const running = sc.status.running;
+  const running = sc.status.running || s.state.standby;
   $("scenarios").replaceChildren(...sc.catalog.map((c) => el("div", { className: "card scenario" },
     el("h3", { textContent: t("sc_" + c.name) }),
     el("p", { textContent: t("sc_" + c.name + "_d") }),
@@ -681,8 +710,8 @@ function renderShowcase(s) {
   $("modeStatic").disabled = running;
 
   const banner = $("banner");
-  banner.style.display = running ? "block" : "none";
-  if (running) {
+  banner.style.display = sc.status.running ? "block" : "none";
+  if (sc.status.running) {
     const st = sc.status;
     $("bannerTitle").textContent = t("running", { name: t("sc_" + st.scenario) });
     $("bannerStep").textContent = st.step ? t("st_" + st.step, st.args || {}) : "…";
@@ -714,6 +743,9 @@ function renderShowcase(s) {
     el("div", { className: "k", textContent: t("m_" + m.key, { worker: m.worker || "" }) }),
     el("div", { className: "v", textContent: fmtMetric(m) }))));
 }
+$("startBtn").addEventListener("click", () => post("api/cluster", { action: "start" }, t("started_fresh")));
+$("restartBtn").addEventListener("click", () => post("api/cluster", { action: "start" }, t("started_fresh")));
+$("standbyBtn").addEventListener("click", () => post("api/cluster", { action: "standby" }, t("standby_done")));
 $("stopBtn").addEventListener("click", () => post("api/scenario/stop", {}, t("stop")));
 $("resetBtn").addEventListener("click", () => post("api/reset", {}, t("reset_done")));
 $("modeAdaptive").addEventListener("click", () => post("api/mode", { adaptive: true }, t("mode_set")));

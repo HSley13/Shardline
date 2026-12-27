@@ -8,6 +8,8 @@
 #   down      stop and remove the cluster's containers (results are kept)
 #   restart   restart every container
 #   status    containers and cluster state
+#   start     begin a fresh run now (epoch 0, new results) — normally the dashboard's job
+#   standby   stop running jobs until someone presses Start (e.g. before handing in)
 #   logs      follow the logs (Ctrl-C to stop)
 #   open      forward the dashboard to http://localhost:7473 on this machine
 #   token     print the admin token the dashboard's fault buttons ask for
@@ -136,6 +138,9 @@ case "$CMD" in
   down) require_docker; in_dir 'docker compose down --remove-orphans' ;;
   restart) require_docker; in_dir 'docker compose restart' ;;
   status) require_docker; cmd_status ;;
+  start | standby)
+    # ADMIN_TOKEN is already in the coordinator container's environment.
+    in_dir "docker compose exec -T coordinator shardline ctl --coordinator localhost:7474 $CMD" ;;
   logs) in_dir 'docker compose logs -f --tail=50' ;;
   token) in_dir 'sed -n "s/^ADMIN_TOKEN=//p" .env' ;;
   open)
@@ -157,5 +162,5 @@ case "$CMD" in
     in_dir 'docker compose up -d'
     info "cloudflared is running. In the Cloudflare dashboard, set the tunnel's public hostname service to http://coordinator:7473"
     ;;
-  *) die "unknown command: $CMD (try: up, down, restart, status, logs, open, token, tunnel)" ;;
+  *) die "unknown command: $CMD (try: up, down, restart, status, start, standby, logs, open, token, tunnel)" ;;
 esac
