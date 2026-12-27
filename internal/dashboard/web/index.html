@@ -402,7 +402,8 @@ const I18N = {
     workers: "Workers", alive: "Alive", suspected: "Suspected", dead: "Dead",
     worker_meta: "declared speed {speed} · {cores} cores", unknown_host: "unknown host",
     k_ips: "Images / s", k_assigned: "Assigned", k_drift: "Drift", share_text: "bar: measured share {share} · tick: assigned",
-    a_slow: "Slow ×3", a_freeze: "Freeze", a_crash: "Crash", a_heal: "Heal",
+    a_slow: "Slow ×3", a_fast: "Fast ×2", a_freeze: "Freeze", a_crash: "Crash", a_heal: "Heal",
+    fast_max: "Already at the machine's full speed",
     sent: "{action}: sent to {worker}", unreachable: "coordinator unreachable",
     over_time: "Over time", tp_title: "Throughput per worker", tp_desc: "Images classified per second, sliding-window mean · vertical lines are re-shards",
     lat_title: "Job latency", lat_desc: "Median milliseconds per job, per second · failed jobs marked ✕ · vertical lines are re-shards",
@@ -474,7 +475,8 @@ const I18N = {
     workers: "工作節點", alive: "存活", suspected: "疑似故障", dead: "已失效",
     worker_meta: "宣告速度 {speed} · {cores} 核心", unknown_host: "未知主機",
     k_ips: "影像/秒", k_assigned: "指派比例", k_drift: "偏移", share_text: "長條：實測占比 {share} · 刻線：指派比例",
-    a_slow: "減速 ×3", a_freeze: "凍結", a_crash: "當機", a_heal: "復原",
+    a_slow: "減速 ×3", a_fast: "加速 ×2", a_freeze: "凍結", a_crash: "當機", a_heal: "復原",
+    fast_max: "已達機器的最高速度",
     sent: "已對 {worker} 送出「{action}」", unreachable: "無法連線到協調器",
     over_time: "隨時間變化", tp_title: "各工作節點吞吐量", tp_desc: "每秒分類的影像數（滑動視窗平均）· 垂直線代表重新分片",
     lat_title: "工作延遲", lat_desc: "每秒的工作延遲中位數（毫秒）· ✕ 表示失敗的工作 · 垂直線代表重新分片",
@@ -664,44 +666,76 @@ function render(s) {
   $("modeStatic").setAttribute("aria-pressed", String(!st.adaptive));
   renderShowcase(s);
 
-  renderWorkers(workers, s.control);
+  renderWorkers(workers);
   renderThroughput(workers, s);
   renderLatency(s);
   renderEvents(s.events);
 }
 
 // ---- workers -----------------------------------------------------------
-function renderWorkers(workers, control) {
+// Cards are built once per worker and then updated in place. Rebuilding them
+// on every snapshot would replace a button between press and release, and
+// the click would be lost.
+const cards = new Map();
+const FULL_SPEED = 100; // declared speed of a worker that already runs at the machine's speed
+function workerCard(name) {
+  let c = cards.get(name);
+  if (c) return c;
+  const q = (cls, tag = "div") => el(tag, { className: cls });
+  c = { dot: el("span", { className: "dot", style: { width: "10px", height: "10px" } }),
+        icon: q("icon", "span"), status: el("span"), meta: q("meta"), host: q("meta"),
+        ips: q("v"), assigned: q("v"), drift: q("v"), kIps: q("k"), kAssigned: q("k"), kDrift: q("k"),
+        share: q("share"), bar: q("bar"), tick: q("tick"), shareText: q("sharetext"), buttons: [] };
+  const act = (key, action, factor) => {
+    const b = el("button", { type: "button", onclick: () => sendControl(name, action, factor, t(key)) });
+    c.buttons.push({ b, key, action });
+    return b;
+  };
+  c.share.append(c.bar, c.tick);
+  c.node = el("article", { className: "card worker" },
+    el("div", { className: "top" }, c.dot, el("span", { className: "name", textContent: name }),
+      el("span", { className: "status" }, c.icon, c.status)),
+    c.meta, c.host,
+    el("div", { className: "nums" },
+      el("div", {}, c.kIps, c.ips), el("div", {}, c.kAssigned, c.assigned), el("div", {}, c.kDrift, c.drift)),
+    c.share, c.shareText,
+    el("div", { className: "actions" },
+      act("a_slow", "SLOW", 3), act("a_fast", "FAST", 2), act("a_freeze", "FREEZE"), act("a_crash", "CRASH"), act("a_heal", "HEAL")));
+  cards.set(name, c);
+  return c;
+}
+function renderWorkers(workers) {
   const box = $("workers");
   const busy = !!(last && ((last.showcase && last.showcase.status.running) || last.state.standby));
-  box.replaceChildren(...workers.map((w) => {
+  const names = new Set(workers.map((w) => w.name));
+  for (const [name, c] of cards) if (!names.has(name)) { c.node.remove(); cards.delete(name); }
+  workers.forEach((w, i) => {
+    const c = workerCard(w.name);
+    if (box.children[i] !== c.node) box.insertBefore(c.node, box.children[i] || null);
     const st = STATUS[w.state] || STATUS.DEAD;
     const color = `var(${slotFor(w.name)})`;
-    const act = (key, action, factor) => el("button", {
-      textContent: t(key), title: `${t(key)} ${w.name}`, disabled: busy,
-      onclick: () => sendControl(w.name, action, factor, t(key)),
-    });
-    const bar = el("div", { className: "share", title: `actual ${fmtPct(w.actualRatio)} · assigned ${fmtPct(w.assignedRatio)}` },
-      el("div", { className: "bar", style: { width: fmtPct(Math.min(w.actualRatio, 1)), background: color } }),
-      el("div", { className: "tick", style: { left: fmtPct(Math.min(w.assignedRatio, 1)) } }));
-    return el("article", { className: "card worker" + (w.state === "DEAD" ? " dead" : "") },
-      el("div", { className: "top" },
-        el("span", { className: "dot", style: { background: color, width: "10px", height: "10px" } }),
-        el("span", { className: "name", textContent: w.name }),
-        el("span", { className: "status" },
-          el("span", { className: "icon", textContent: st.icon, style: { color: `var(${st.color})` } }),
-          el("span", { textContent: t(st.label) }))),
-      el("div", { className: "meta", textContent: t("worker_meta", { speed: w.speedScore, cores: w.cores }) }),
-      el("div", { className: "meta", textContent: w.host || t("unknown_host"), title: w.host || "" }),
-      el("div", { className: "nums" },
-        num(t("k_ips"), w.state === "DEAD" ? "–" : fmtNum(w.itemsPerS)),
-        num(t("k_assigned"), fmtPct(w.assignedRatio)),
-        num(t("k_drift"), w.actualRatio > 0 ? (100 * w.drift).toFixed(0) + "%" : "–")),
-      bar,
-      el("div", { className: "sharetext", textContent: t("share_text", { share: w.actualRatio > 0 ? fmtPct(w.actualRatio) : "–" }) }),
-      el("div", { className: "actions" },
-        act("a_slow", "SLOW", 3), act("a_freeze", "FREEZE"), act("a_crash", "CRASH"), act("a_heal", "HEAL")));
-  }));
+    c.node.className = "card worker" + (w.state === "DEAD" ? " dead" : "");
+    c.dot.style.background = color;
+    c.icon.textContent = st.icon; c.icon.style.color = `var(${st.color})`;
+    c.status.textContent = t(st.label);
+    c.meta.textContent = t("worker_meta", { speed: w.speedScore, cores: w.cores });
+    c.host.textContent = w.host || t("unknown_host"); c.host.title = w.host || "";
+    c.kIps.textContent = t("k_ips"); c.kAssigned.textContent = t("k_assigned"); c.kDrift.textContent = t("k_drift");
+    c.ips.textContent = w.state === "DEAD" ? "–" : fmtNum(w.itemsPerS);
+    c.assigned.textContent = fmtPct(w.assignedRatio);
+    c.drift.textContent = w.actualRatio > 0 ? (100 * w.drift).toFixed(0) + "%" : "–";
+    c.share.title = `actual ${fmtPct(w.actualRatio)} · assigned ${fmtPct(w.assignedRatio)}`;
+    c.bar.style.width = fmtPct(Math.min(w.actualRatio, 1)); c.bar.style.background = color;
+    c.tick.style.left = fmtPct(Math.min(w.assignedRatio, 1));
+    c.shareText.textContent = t("share_text", { share: w.actualRatio > 0 ? fmtPct(w.actualRatio) : "–" });
+    for (const { b, key, action } of c.buttons) {
+      // A worker declared at full speed has no emulated work left to remove.
+      const maxed = action === "FAST" && w.speedScore >= FULL_SPEED;
+      b.textContent = t(key);
+      b.title = maxed ? t("fast_max") : `${t(key)} ${w.name}`;
+      b.disabled = busy || maxed;
+    }
+  });
 }
 function num(k, v) { return el("div", {}, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v })); }
 
@@ -888,13 +922,23 @@ function renderShowcase(s) {
   const sc = s.showcase;
   if (!sc) return;
   const running = sc.status.running || s.state.standby;
-  $("scenarios").replaceChildren(...sc.catalog.map((c) => el("div", { className: "card scenario" },
-    el("h3", { textContent: t("sc_" + c.name) }),
-    el("p", { textContent: t("sc_" + c.name + "_d") }),
-    el("div", { className: "foot" },
-      el("span", { className: "dur", textContent: fmtDur(c.durationMs) }),
-      el("button", { className: "primary", textContent: t("run"), disabled: running,
-        onclick: () => post("api/scenario", { name: c.name }, t("started")) })))));
+  const box = $("scenarios");
+  if (box.children.length !== sc.catalog.length) {
+    // Built once; later snapshots only update text and state (see workerCard).
+    box.replaceChildren(...sc.catalog.map((c) => el("div", { className: "card scenario" },
+      el("h3"), el("p"),
+      el("div", { className: "foot" }, el("span", { className: "dur" }),
+        el("button", { type: "button", className: "primary", onclick: () => post("api/scenario", { name: c.name }, t("started")) })))));
+  }
+  sc.catalog.forEach((c, i) => {
+    const card = box.children[i];
+    card.querySelector("h3").textContent = t("sc_" + c.name);
+    card.querySelector("p").textContent = t("sc_" + c.name + "_d");
+    card.querySelector(".dur").textContent = fmtDur(c.durationMs);
+    const b = card.querySelector("button");
+    b.textContent = t("run");
+    b.disabled = running;
+  });
   $("resetBtn").disabled = running;
   $("modeAdaptive").disabled = running;
   $("modeStatic").disabled = running;
