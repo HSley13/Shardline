@@ -10,7 +10,9 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -88,8 +90,45 @@ func Run(ctx context.Context, cfg config.Worker, log *slog.Logger) error {
 	return New(cfg, log).Run(ctx)
 }
 
+// crashMarker records when this worker last crashed on purpose. It lives in
+// the temp directory, which a restarted container keeps.
+func (w *Worker) crashMarker() string {
+	return filepath.Join(os.TempDir(), "shardline-crash-"+w.cfg.Name)
+}
+
+// waitAfterCrash delays the first connection after a CRASH action until
+// CrashRestartDelay has passed since the crash; false if ctx ended first.
+func (w *Worker) waitAfterCrash(ctx context.Context) bool {
+	if w.cfg.CrashRestartDelay <= 0 {
+		return true
+	}
+	b, err := os.ReadFile(w.crashMarker())
+	if err != nil {
+		return true
+	}
+	os.Remove(w.crashMarker())
+	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(b)))
+	if err != nil {
+		return true
+	}
+	wait := time.Until(at.Add(w.cfg.CrashRestartDelay))
+	if wait <= 0 {
+		return true
+	}
+	w.log.Warn("restarted after a crash; waiting before rejoining", "in", wait.Round(time.Second))
+	select {
+	case <-time.After(wait):
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 // Run keeps a session with the coordinator open until ctx ends.
 func (w *Worker) Run(ctx context.Context) error {
+	if !w.waitAfterCrash(ctx) {
+		return nil
+	}
 	backoff := minBackoff
 	for {
 		start := time.Now()
@@ -305,6 +344,9 @@ func (w *Worker) control(c *pb.WorkerControl) {
 	case pb.WorkerControl_FREEZE:
 		w.setFrozen(true)
 	case pb.WorkerControl_CRASH:
+		if w.cfg.CrashRestartDelay > 0 {
+			os.WriteFile(w.crashMarker(), []byte(time.Now().Format(time.RFC3339Nano)), 0o644)
+		}
 		w.exit(3)
 	}
 }

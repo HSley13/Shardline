@@ -33,6 +33,11 @@ type Worker struct {
 	Speed           float64 // 0 means "auto": measure with a benchmark
 	Threads         int
 	JoinToken       string
+	// CrashRestartDelay: after a CRASH action, the next start of this worker
+	// waits until this long after the crash before connecting. It lets a
+	// supervisor that restarts instantly (Docker) still show the worker DEAD
+	// and then rejoining. 0 disables it.
+	CrashRestartDelay time.Duration
 }
 
 type Client struct {
@@ -116,10 +121,11 @@ func ParseWorker(args []string, out io.Writer) (Worker, error) {
 	speed := fs.String("speed", "SPEED_SCORE", "50", "emulated speed score (higher = faster), or \"auto\" to measure")
 	threads := fs.Int("threads", "WORKER_THREADS", 1, "compute goroutines")
 	join := fs.String("token", "JOIN_TOKEN", "", "join token expected by the coordinator")
+	crashDelay := fs.Duration("crash-restart-delay", "CRASH_RESTART_DELAY", 0, "after a CRASH action, wait this long before rejoining on the next start (0 = off)")
 	if err := fs.Parse(args); err != nil {
 		return w, err
 	}
-	w = Worker{CoordinatorAddr: *coord, Name: *name, Threads: *threads, JoinToken: *join}
+	w = Worker{CoordinatorAddr: *coord, Name: *name, Threads: *threads, JoinToken: *join, CrashRestartDelay: *crashDelay}
 	if *speed != "auto" {
 		s, err := strconv.ParseFloat(*speed, 64)
 		if err != nil || s <= 0 || s > 100 {
