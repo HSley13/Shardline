@@ -21,8 +21,8 @@ function Get-Setting($name, $default) {
 $Repo      = 'HSley13/shardline'
 $Version   = Get-Setting 'SHARDLINE_VERSION' 'latest'   # pinned to the release tag when a release is cut
 $Image     = 'ghcr.io/hsley13/shardline'
-$Port      = Get-Setting 'SHARDLINE_PORT' '8080'
-$GrpcPort  = Get-Setting 'SHARDLINE_GRPC_PORT' '50051'
+$Port      = Get-Setting 'SHARDLINE_PORT' '7473'
+$GrpcPort  = Get-Setting 'SHARDLINE_GRPC_PORT' '7474'
 $HomeDir   = Get-Setting 'SHARDLINE_HOME' (Join-Path $env:USERPROFILE '.shardline')
 $LiveUrl   = Get-Setting 'SHARDLINE_LIVE_URL' ''
 $LiveGrpc  = Get-Setting 'SHARDLINE_LIVE_GRPC' ''
@@ -243,7 +243,7 @@ function Open-Url($url) {
 }
 
 function Invoke-Ctl {
-    if ($Mode -eq 'docker') { Invoke-Compose exec -T coordinator shardline ctl --coordinator localhost:50051 @args | Out-Null }
+    if ($Mode -eq 'docker') { Invoke-Compose exec -T coordinator shardline ctl --coordinator localhost:7474 @args | Out-Null }
     else { & $script:Bin ctl --coordinator "127.0.0.1:$GrpcPort" @args | Out-Null }
 }
 

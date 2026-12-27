@@ -16,5 +16,5 @@ FROM alpine:3.22
 RUN apk add --no-cache stress-ng
 COPY --from=build /out/shardline /usr/local/bin/shardline
 WORKDIR /app
-EXPOSE 50051 8080
+EXPOSE 7474 7473
 ENTRYPOINT ["shardline"]

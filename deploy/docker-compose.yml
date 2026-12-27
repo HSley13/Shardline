@@ -28,14 +28,14 @@ services:
       ADMIN_TOKEN: ${ADMIN_TOKEN:?missing in .env; run deploy.sh up to generate it}
       JOIN_TOKEN: ${JOIN_TOKEN:-}
     ports:
-      - "${SHARDLINE_BIND:-127.0.0.1}:${SHARDLINE_PORT:-8080}:8080"
-      - "127.0.0.1:${SHARDLINE_GRPC_PORT:-50051}:50051"
+      - "${SHARDLINE_BIND:-127.0.0.1}:${SHARDLINE_PORT:-7473}:7473"
+      - "127.0.0.1:${SHARDLINE_GRPC_PORT:-7474}:7474"
     volumes: ["./results:/app/results"]
 
   worker-fast:
     <<: *worker
     environment: &worker-env
-      COORDINATOR_ADDR: coordinator:50051
+      COORDINATOR_ADDR: coordinator:7474
       JOIN_TOKEN: ${JOIN_TOKEN:-}
       CRASH_RESTART_DELAY: ${CRASH_RESTART_DELAY:-15s}
       WORKER_NAME: fast
@@ -55,7 +55,7 @@ services:
     command: client
     depends_on: [coordinator]
     environment:
-      COORDINATOR_ADDR: coordinator:50051
+      COORDINATOR_ADDR: coordinator:7474
       JOBS: "0"
       ITEMS: ${ITEMS:-1000}
       JOB_INTERVAL: ${JOB_INTERVAL:-500ms} # pause between jobs keeps the host mostly idle
@@ -63,7 +63,7 @@ services:
 
   # Optional public access: `deploy.sh tunnel` stores a Cloudflare tunnel token
   # and enables this profile. Point the tunnel's public hostname at
-  # http://coordinator:8080.
+  # http://coordinator:7473.
   tunnel:
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]

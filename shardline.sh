@@ -12,8 +12,8 @@ set -eu
 REPO="HSley13/shardline"
 VERSION="${SHARDLINE_VERSION:-latest}"  # pinned to the release tag when a release is cut
 IMAGE="ghcr.io/hsley13/shardline"
-PORT="${SHARDLINE_PORT:-8080}"
-GRPC_PORT="${SHARDLINE_GRPC_PORT:-50051}"
+PORT="${SHARDLINE_PORT:-7473}"
+GRPC_PORT="${SHARDLINE_GRPC_PORT:-7474}"
 HOME_DIR="${SHARDLINE_HOME:-$HOME/.shardline}"
 # The live cluster. Empty until it is deployed.
 LIVE_URL="${SHARDLINE_LIVE_URL:-}"
@@ -205,7 +205,7 @@ open_url() {
 }
 
 ctl() {
-  if [ "$MODE" = docker ]; then dc exec -T coordinator shardline ctl --coordinator localhost:50051 "$@"
+  if [ "$MODE" = docker ]; then dc exec -T coordinator shardline ctl --coordinator localhost:7474 "$@"
   else "$BIN" ctl --coordinator "127.0.0.1:$GRPC_PORT" "$@"
   fi
 }

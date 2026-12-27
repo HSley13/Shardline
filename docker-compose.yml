@@ -17,33 +17,33 @@ services:
   coordinator:
     <<: *image
     command: coordinator
-    ports: ["${SHARDLINE_GRPC_PORT:-50051}:50051", "${SHARDLINE_PORT:-8080}:8080"]
+    ports: ["${SHARDLINE_GRPC_PORT:-7474}:7474", "${SHARDLINE_PORT:-7473}:7473"]
     environment:
       RESULTS_DIR: /app/results/docker
     volumes: ["./results:/app/results"]
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/state"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:7473/api/state"]
       interval: 2s
       retries: 15
 
   worker-fast:
     <<: *worker
-    environment: { COORDINATOR_ADDR: "coordinator:50051", WORKER_NAME: fast, SPEED_SCORE: "100" }
+    environment: { COORDINATOR_ADDR: "coordinator:7474", WORKER_NAME: fast, SPEED_SCORE: "100" }
   worker-medium:
     <<: *worker
-    environment: { COORDINATOR_ADDR: "coordinator:50051", WORKER_NAME: medium, SPEED_SCORE: "60" }
+    environment: { COORDINATOR_ADDR: "coordinator:7474", WORKER_NAME: medium, SPEED_SCORE: "60" }
   worker-slow:
     <<: *worker
-    environment: { COORDINATOR_ADDR: "coordinator:50051", WORKER_NAME: slow, SPEED_SCORE: "25" }
+    environment: { COORDINATOR_ADDR: "coordinator:7474", WORKER_NAME: slow, SPEED_SCORE: "25" }
   worker-tiny:
     <<: *worker
-    environment: { COORDINATOR_ADDR: "coordinator:50051", WORKER_NAME: tiny, SPEED_SCORE: "10" }
+    environment: { COORDINATOR_ADDR: "coordinator:7474", WORKER_NAME: tiny, SPEED_SCORE: "10" }
 
   client:
     <<: *image
     command: client
     environment:
-      COORDINATOR_ADDR: "coordinator:50051"
+      COORDINATOR_ADDR: "coordinator:7474"
       JOBS: "0"
       RESULTS_DIR: /app/results/docker
     volumes: ["./results:/app/results"]

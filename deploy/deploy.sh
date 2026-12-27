@@ -9,13 +9,13 @@
 #   restart   restart every container
 #   status    containers and cluster state
 #   logs      follow the logs (Ctrl-C to stop)
-#   open      forward the dashboard to http://localhost:8080 on this machine
+#   open      forward the dashboard to http://localhost:7473 on this machine
 #   token     print the admin token the dashboard's fault buttons ask for
 #   tunnel    store a Cloudflare tunnel token (prompted) and run cloudflared with the cluster
 #
 # Environment: SSH_OPTS (extra ssh options, e.g. "-p 2222 -i ~/.ssh/pi"),
 #              REMOTE_DIR (on the host, relative to its home; default: shardline),
-#              LOCAL_PORT (for open; default 8080).
+#              LOCAL_PORT (for open; default 7473).
 # The host needs Docker with the compose plugin, usable without sudo.
 # Remote commands are built here on purpose ($REMOTE_DIR expands locally).
 # shellcheck disable=SC2029
@@ -109,16 +109,16 @@ cmd_up() {
   cmd_status
   cat <<EOF
 
-Dashboard (on $HOST): http://127.0.0.1:8080
+Dashboard (on $HOST): http://127.0.0.1:7473
   view it from here:   $0 $HOST open
-  public access:       point a Cloudflare tunnel at http://localhost:8080 on $HOST,
-                       or run: $0 $HOST tunnel   (then use http://coordinator:8080 as the service)
+  public access:       point a Cloudflare tunnel at http://localhost:7473 on $HOST,
+                       or run: $0 $HOST tunnel   (then use http://coordinator:7473 as the service)
 EOF
 }
 
 wait_ready() {
   i=0
-  until in_dir 'docker compose exec -T coordinator wget -qO /dev/null http://localhost:8080/api/state' >/dev/null 2>&1; do
+  until in_dir 'docker compose exec -T coordinator wget -qO /dev/null http://localhost:7473/api/state' >/dev/null 2>&1; do
     i=$((i + 1))
     [ $i -lt 60 ] || die "the coordinator did not come up; see: $0 $HOST logs"
     sleep 1
@@ -128,7 +128,7 @@ wait_ready() {
 cmd_status() {
   in_dir 'docker compose ps --format "table {{.Service}}\t{{.Status}}"'
   echo
-  in_dir 'docker compose exec -T coordinator shardline ctl --coordinator localhost:50051 state' || true
+  in_dir 'docker compose exec -T coordinator shardline ctl --coordinator localhost:7474 state' || true
 }
 
 case "$CMD" in
@@ -139,11 +139,11 @@ case "$CMD" in
   logs) in_dir 'docker compose logs -f --tail=50' ;;
   token) in_dir 'sed -n "s/^ADMIN_TOKEN=//p" .env' ;;
   open)
-    port=${LOCAL_PORT:-8080}
+    port=${LOCAL_PORT:-7473}
     info "Dashboard: http://localhost:$port   (Ctrl-C to stop forwarding)"
     case $(uname -s) in Darwin) (sleep 2 && open "http://localhost:$port") & ;; esac
     # shellcheck disable=SC2086
-    ssh $SSH_OPTS -N -L "$port:127.0.0.1:8080" "$HOST"
+    ssh $SSH_OPTS -N -L "$port:127.0.0.1:7473" "$HOST"
     ;;
   tunnel)
     printf 'Cloudflare tunnel token (input hidden): '
@@ -155,7 +155,7 @@ case "$CMD" in
     printf '%s' "$tok" | set_env TUNNEL_TOKEN -
     set_env COMPOSE_PROFILES tunnel
     in_dir 'docker compose up -d'
-    info "cloudflared is running. In the Cloudflare dashboard, set the tunnel's public hostname service to http://coordinator:8080"
+    info "cloudflared is running. In the Cloudflare dashboard, set the tunnel's public hostname service to http://coordinator:7473"
     ;;
   *) die "unknown command: $CMD (try: up, down, restart, status, logs, open, token, tunnel)" ;;
 esac
