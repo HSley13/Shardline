@@ -1,0 +1,221 @@
+{
+  "results": {
+    "compare": {
+      "scenario": "compare",
+      "startedMs": 1798361761527,
+      "finishedMs": 1798361886530,
+      "completed": true,
+      "metrics": [
+        {
+          "key": "lat_baseline",
+          "value": 678.266,
+          "unit": "ms"
+        },
+        {
+          "key": "lat_static",
+          "value": 1834.662,
+          "unit": "ms"
+        },
+        {
+          "key": "lat_adaptive",
+          "value": 1159.112,
+          "unit": "ms"
+        },
+        {
+          "key": "improvement",
+          "value": 36.82149627560826,
+          "unit": "%"
+        },
+        {
+          "key": "lat_ideal",
+          "value": 853.3023870967742,
+          "unit": "ms"
+        },
+        {
+          "key": "failed_jobs",
+          "value": 0,
+          "unit": "count"
+        }
+      ]
+    },
+    "adapt": {
+      "scenario": "adapt",
+      "startedMs": 1798361897766,
+      "finishedMs": 1798361969284,
+      "completed": true,
+      "metrics": [
+        {
+          "key": "lat_baseline",
+          "value": 679.668,
+          "unit": "ms"
+        },
+        {
+          "key": "time_to_reshard",
+          "value": 21.503625737,
+          "unit": "s"
+        },
+        {
+          "key": "lat_slowed",
+          "value": 1832.448,
+          "unit": "ms"
+        },
+        {
+          "key": "share_before",
+          "value": 30.76923076923077,
+          "unit": "%",
+          "worker": "medium"
+        },
+        {
+          "key": "share_after",
+          "value": 17.320294017167814,
+          "unit": "%",
+          "worker": "medium"
+        },
+        {
+          "key": "lat_after_reshard",
+          "value": 1057.349,
+          "unit": "ms"
+        },
+        {
+          "key": "time_to_restore_share",
+          "value": 10.000850204,
+          "unit": "s"
+        },
+        {
+          "key": "lat_healed",
+          "value": 837.56,
+          "unit": "ms"
+        },
+        {
+          "key": "failed_jobs",
+          "value": 0,
+          "unit": "count"
+        }
+      ]
+    },
+    "crash": {
+      "scenario": "crash",
+      "startedMs": 1798361980262,
+      "finishedMs": 1798361995341,
+      "completed": true,
+      "metrics": [
+        {
+          "key": "detect_crash",
+          "value": 0.047136735,
+          "unit": "s",
+          "worker": "slow"
+        },
+        {
+          "key": "time_to_dead",
+          "value": 10.508136735,
+          "unit": "s",
+          "worker": "slow"
+        },
+        {
+          "key": "time_to_rejoin",
+          "value": 15.073136735,
+          "unit": "s",
+          "worker": "slow"
+        },
+        {
+          "key": "reassigned_chunks",
+          "value": 1,
+          "unit": "count",
+          "worker": "slow"
+        },
+        {
+          "key": "failed_jobs",
+          "value": 0,
+          "unit": "count"
+        }
+      ]
+    },
+    "hang": {
+      "scenario": "hang",
+      "startedMs": 1798362007761,
+      "finishedMs": 1798362021310,
+      "completed": true,
+      "metrics": [
+        {
+          "key": "detect_hang",
+          "value": 6.00958974,
+          "unit": "s",
+          "worker": "tiny"
+        },
+        {
+          "key": "time_to_dead",
+          "value": 10.00958974,
+          "unit": "s",
+          "worker": "tiny"
+        },
+        {
+          "key": "time_to_recover",
+          "value": 0.464867007,
+          "unit": "s",
+          "worker": "tiny"
+        },
+        {
+          "key": "failed_jobs",
+          "value": 0,
+          "unit": "count"
+        }
+      ]
+    }
+  },
+  "final_state": {
+    "planEpoch": "17",
+    "workers": [
+      {
+        "workerId": 1,
+        "name": "tiny",
+        "host": "2eeaeec6e687",
+        "state": "ALIVE",
+        "speedScore": 10,
+        "assignedRatio": 0.04957162876366657,
+        "actualRatio": 0.04991352365301393,
+        "itemsPerS": 83.4084458484063,
+        "drift": 0.006896987205672636,
+        "cores": 4
+      },
+      {
+        "workerId": 2,
+        "name": "medium",
+        "host": "3bdcfbb6fe7b",
+        "state": "ALIVE",
+        "speedScore": 60,
+        "assignedRatio": 0.3051090553926409,
+        "actualRatio": 0.3102983167510933,
+        "itemsPerS": 518.5268130839004,
+        "drift": 0.017007890348499956,
+        "cores": 4
+      },
+      {
+        "workerId": 3,
+        "name": "fast",
+        "host": "632ec845111f",
+        "state": "ALIVE",
+        "speedScore": 100,
+        "assignedRatio": 0.5018699327984871,
+        "actualRatio": 0.5111814608546532,
+        "itemsPerS": 848.6957532884659,
+        "drift": 0.01855366788809978,
+        "cores": 4
+      },
+      {
+        "workerId": 5,
+        "name": "slow",
+        "host": "e2a7dc86b904",
+        "state": "ALIVE",
+        "speedScore": 25,
+        "assignedRatio": 0.14344938304520552,
+        "actualRatio": 0.12860669874123964,
+        "itemsPerS": 214.90938893177636,
+        "drift": 0.10346983715704422,
+        "cores": 4
+      }
+    ],
+    "jobsCompleted": "215",
+    "adaptive": true,
+    "standby": false
+  }
+}

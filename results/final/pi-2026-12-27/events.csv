@@ -1,0 +1,64 @@
+t_ms,unix_ms,type,worker,epoch,details
+0,1798361716353,START,,0,fresh run; results in 20261227-085516
+521,1798361716875,WORKER_JOINED,tiny,0,id=1 host=2eeaeec6e687 speed=10 cores=4
+521,1798361716875,RESHARD,,1,reason=WORKER_JOINED tiny:0.0→100.0
+526,1798361716880,WORKER_JOINED,medium,1,id=2 host=3bdcfbb6fe7b speed=60 cores=4
+526,1798361716880,RESHARD,,2,reason=WORKER_JOINED tiny:100.0→14.3 medium:0.0→85.7
+528,1798361716881,WORKER_JOINED,fast,2,id=3 host=632ec845111f speed=100 cores=4
+528,1798361716881,RESHARD,,3,reason=WORKER_JOINED tiny:14.3→5.9 medium:85.7→35.3 fast:0.0→58.8
+538,1798361716892,WORKER_JOINED,slow,3,id=4 host=e2a7dc86b904 speed=25 cores=4
+538,1798361716892,RESHARD,,4,reason=WORKER_JOINED tiny:5.9→5.1 medium:35.3→30.8 fast:58.8→51.3 slow:0.0→12.8
+45174,1798361761527,SCENARIO,,4,start compare
+45174,1798361761527,RESET,,4,healed 4 workers; adaptive=true
+45174,1798361761527,RESHARD,,5,reason=RESET tiny:5.1→5.1 medium:30.8→30.8 fast:51.3→51.3 slow:12.8→12.8
+45174,1798361761527,SCENARIO,,5,step intro worker medium
+60175,1798361776528,RESET,,5,healed 4 workers; adaptive=true
+60175,1798361776528,RESHARD,,6,reason=RESET tiny:5.1→5.1 medium:30.8→30.8 fast:51.3→51.3 slow:12.8→12.8
+60175,1798361776528,MODE,,6,adaptive=false
+60175,1798361776528,SCENARIO,,6,step static worker medium
+75175,1798361791529,SCENARIO,,6,step static_slow worker medium
+115176,1798361831530,RESET,,6,healed 4 workers; adaptive=true
+115176,1798361831530,RESHARD,,7,reason=RESET tiny:5.1→5.1 medium:30.8→30.8 fast:51.3→51.3 slow:12.8→12.8
+115176,1798361831530,SCENARIO,,7,step adaptive worker medium
+130176,1798361846530,SCENARIO,,7,step adaptive_slow worker medium
+147917,1798361864271,RESHARD,,8,reason=DRIFT tiny:5.1→5.9(drift 0.16) medium:30.8→19.3(drift 0.37) fast:51.3→60.2(drift 0.17) slow:12.8→14.6(drift 0.14)
+157918,1798361874272,RESHARD,,9,reason=DRIFT tiny:5.9→6.3(drift 0.06) medium:19.3→12.7(drift 0.34) fast:60.2→65.1(drift 0.08) slow:14.6→15.9(drift 0.09)
+170177,1798361886530,RESET,,9,healed 4 workers; adaptive=true
+170177,1798361886530,RESHARD,,10,reason=RESET tiny:6.3→5.1 medium:12.7→30.8 fast:65.1→51.3 slow:15.9→12.8
+170177,1798361886530,SCENARIO,,10,step done 
+170177,1798361886530,SCENARIO,,10,done compare
+181413,1798361897767,SCENARIO,,10,start adapt
+181413,1798361897767,SCENARIO,,10,step intro 
+196413,1798361912767,SCENARIO,,10,step slow worker medium
+217917,1798361934271,RESHARD,,11,reason=DRIFT tiny:5.1→6.1(drift 0.19) medium:30.8→17.3(drift 0.44) fast:51.3→61.2(drift 0.19) slow:12.8→15.4(drift 0.20)
+217927,1798361934280,SCENARIO,,11,step resharded worker medium
+232917,1798361949271,RESHARD,,12,reason=DRIFT tiny:6.1→6.3(drift 0.03) medium:17.3→12.6(drift 0.27) fast:61.2→65.4(drift 0.07) slow:15.4→15.8(drift 0.02)
+242917,1798361959271,SCENARIO,,12,step heal_slow worker medium
+252918,1798361969272,RESHARD,,13,reason=DRIFT tiny:6.3→5.4(drift 0.14) medium:12.6→28.1(drift 1.23) fast:65.4→53.5(drift 0.18) slow:15.8→13.1(drift 0.17)
+252930,1798361969284,SCENARIO,,13,step done 
+252930,1798361969284,SCENARIO,,13,done adapt
+263909,1798361980262,SCENARIO,,13,start crash
+263909,1798361980262,SCENARIO,,13,step crash worker slow
+263957,1798361980310,REASSIGN,slow,13,"job=176 items=[864,1000) why=""connection lost"" to=[tiny[864,873) medium[873,917) fast[917,1000)]"
+263957,1798361980310,SUSPECTED,slow,13,connection lost
+263957,1798361980310,RESHARD,,14,reason=SUSPECTED tiny:5.4→5.8 medium:28.1→35.7 fast:53.5→58.5
+274418,1798361990771,DEAD,slow,14,did not reconnect
+274463,1798361990817,SCENARIO,,14,step crash_dead worker slow
+278982,1798361995336,WORKER_JOINED,slow,14,id=5 host=e2a7dc86b904 speed=25 cores=4
+278982,1798361995336,RESHARD,,15,reason=WORKER_JOINED tiny:5.8→5.2 medium:35.7→30.2 fast:58.5→51.8 slow:0.0→12.8
+278987,1798361995341,SCENARIO,,15,step rejoined worker slow
+278987,1798361995341,SCENARIO,,15,step done 
+278987,1798361995341,SCENARIO,,15,done crash
+291407,1798362007761,SCENARIO,,15,start hang
+291407,1798362007761,SCENARIO,,15,step hang worker tiny
+296417,1798362012771,REASSIGN,tiny,15,"job=198 items=[0,60) why=""deadline missed"" to=[medium[0,19) fast[19,51) slow[51,60)]"
+297417,1798362013771,REASSIGN,tiny,15,"job=199 items=[0,60) why=""missed heartbeats"" to=[medium[0,19) fast[19,51) slow[51,60)]"
+297417,1798362013771,SUSPECTED,tiny,15,missed heartbeats
+297417,1798362013771,RESHARD,,16,reason=SUSPECTED medium:30.2→32.1 fast:51.8→54.2 slow:12.8→13.7
+301417,1798362017771,DEAD,tiny,16,missed heartbeats
+301451,1798362017805,SCENARIO,,16,step hang_dead worker tiny
+304452,1798362020806,SCENARIO,,16,step heal_hang worker tiny
+304918,1798362021271,RECOVERED,tiny,16,heartbeats resumed
+304918,1798362021271,RESHARD,,17,reason=RECOVERED tiny:0.0→5.0 medium:32.1→30.5 fast:54.2→50.2 slow:13.7→14.3
+304956,1798362021310,SCENARIO,,17,step done 
+304956,1798362021310,SCENARIO,,17,done hang
