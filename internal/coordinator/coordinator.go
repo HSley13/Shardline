@@ -229,7 +229,8 @@ func (c *Coordinator) Start() error {
 		c.mu.Unlock()
 		return fmt.Errorf("new results directory: %w", err)
 	}
-	c.rec.Event(eventlog.Start, "", 0, "fresh run; results in "+dir)
+	// Only the folder name: the full path is a host detail visitors need not see.
+	c.rec.Event(eventlog.Start, "", 0, "fresh run; results in "+filepath.Base(dir))
 	c.log.Info("fresh run started", "results", dir)
 	c.mu.Unlock()
 	for _, w := range old {
