@@ -106,7 +106,7 @@ ensure_binary() {
   if [ -x "$BIN" ]; then return; fi
   mkdir -p "$dir"
   base="https://github.com/$REPO/releases/download/$VERSION"
-  info "Downloading Shardline $VERSION for $OS/$ARCH…"
+  info "Downloading Shardline $VERSION for $OS/${ARCH}…"
   download "$base/$name" "$dir/$name" || die "download failed: $base/$name"
   download "$base/SHA256SUMS" "$dir/SHA256SUMS" || die "download failed: $base/SHA256SUMS"
   want=$(grep " $name\$" "$dir/SHA256SUMS" | cut -d' ' -f1)
@@ -165,7 +165,7 @@ start_docker() {
   if [ "${OFFLINE:-0}" = 1 ]; then
     tarball="${SRC_DIR:-.}/shardline-image-$ARCH.tar"
     [ -f "$tarball" ] || die "--offline needs $tarball"
-    info "Loading image from $tarball…"; docker load -i "$tarball" >/dev/null
+    info "Loading image from ${tarball}…"; docker load -i "$tarball" >/dev/null
   else
     info "Pulling the Shardline image…"
     if ! dc pull --quiet 2>/dev/null; then

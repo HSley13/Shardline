@@ -69,7 +69,11 @@ jobs:
           go-version-file: go.mod
       - name: shellcheck
         if: runner.os == 'Linux'
-        run: shellcheck -s sh shardline.sh
+        run: |
+          shellcheck -s sh shardline.sh deploy/deploy.sh
+          # macOS /bin/sh (bash 3.2) reads a non-ASCII byte after $var as part
+          # of the name; such variables must be braced: ${var}…
+          if LC_ALL=C grep -nE '\$[A-Za-z_][A-Za-z0-9_]*[^ -~]' shardline.sh deploy/deploy.sh; then exit 1; fi
       - name: shardline.sh local + stop
         if: runner.os != 'Windows'
         run: |
