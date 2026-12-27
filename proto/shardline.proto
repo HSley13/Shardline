@@ -124,6 +124,7 @@ message JobResult {
   repeated ChunkTiming timings = 4;
   double latency_ms = 5;
   uint32 reassigned_chunks = 6;
+  double accuracy = 7; // fraction of the job's images classified correctly
 }
 
 // ---------------------------------------------------------------------------

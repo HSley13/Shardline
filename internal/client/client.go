@@ -77,7 +77,7 @@ func Run(ctx context.Context, cfg config.Client, log *slog.Logger) error {
 			done++
 			failed++
 			log.Warn("job failed", "err", err)
-			rec.write(0, submitted, msSince(submitted), cfg.Items, 0, "failed", 0)
+			rec.write(0, submitted, msSince(submitted), cfg.Items, 0, "failed", 0, 0)
 			continue
 		}
 
@@ -93,8 +93,8 @@ func Run(ctx context.Context, cfg config.Client, log *slog.Logger) error {
 		case cfg.Verify == "none":
 			outcome = "skipped"
 		}
-		rec.write(res.JobId, submitted, latency, cfg.Items, res.PlanEpoch, outcome, res.ReassignedChunks)
-		log.Info("job done", "job", res.JobId, "latency_ms", round1(latency), "epoch", res.PlanEpoch,
+		rec.write(res.JobId, submitted, latency, cfg.Items, res.PlanEpoch, outcome, res.ReassignedChunks, res.Accuracy)
+		log.Info("job done", "job", res.JobId, "latency_ms", round1(latency), "epoch", res.PlanEpoch, "accuracy", round1(100*res.Accuracy),
 			"chunks", len(res.Timings), "verified_items", checked, "result", outcome)
 		if cfg.Interval > 0 {
 			sleep(ctx, cfg.Interval)
@@ -155,12 +155,12 @@ func newRecorder(dir string) (*recorder, error) {
 		return nil, err
 	}
 	r := &recorder{f: f, w: csv.NewWriter(f)}
-	r.w.Write([]string{"job_id", "t_submit_ms", "latency_ms", "items", "epoch", "result", "reassigned_chunks"})
+	r.w.Write([]string{"job_id", "t_submit_ms", "latency_ms", "items", "epoch", "result", "reassigned_chunks", "accuracy"})
 	r.w.Flush()
 	return r, nil
 }
 
-func (r *recorder) write(jobID uint64, submitted time.Time, latency float64, items int, epoch uint64, result string, reassigned uint32) {
+func (r *recorder) write(jobID uint64, submitted time.Time, latency float64, items int, epoch uint64, result string, reassigned uint32, accuracy float64) {
 	r.w.Write([]string{
 		strconv.FormatUint(jobID, 10),
 		strconv.FormatInt(submitted.UnixMilli(), 10),
@@ -169,6 +169,7 @@ func (r *recorder) write(jobID uint64, submitted time.Time, latency float64, ite
 		strconv.FormatUint(epoch, 10),
 		result,
 		strconv.FormatUint(uint64(reassigned), 10),
+		strconv.FormatFloat(accuracy, 'f', 4, 64),
 	})
 	r.w.Flush()
 }
