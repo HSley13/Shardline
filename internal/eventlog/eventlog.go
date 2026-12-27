@@ -29,6 +29,8 @@ const (
 	Mode         = "MODE"     // adaptive re-sharding switched on or off
 	Reset        = "RESET"    // cluster restored to a clean state
 	Scenario     = "SCENARIO" // a showcase scenario started, stepped or finished
+	Start        = "START"    // a fresh run began (epoch 0)
+	Standby      = "STANDBY"  // jobs paused until the next Start
 )
 
 const recentCap = 200
@@ -70,14 +72,15 @@ type ThroughputRow struct {
 }
 
 type Recorder struct {
-	start time.Time
 	queue chan func() // file writes, run in order by the writer goroutine
 	done  chan struct{}
 
+	// Owned by the writer goroutine (swapped by Restart through the queue).
 	events, throughput *csv.Writer
 	files              []*os.File
 
 	mu      sync.Mutex
+	start   time.Time // t_ms is measured from here
 	recent  []Event
 	jobs    []Job
 	samples []Sample
@@ -86,38 +89,68 @@ type Recorder struct {
 
 // New creates dir and the CSV files, and writes config.json from cfg.
 func New(dir string, cfg any) (*Recorder, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	if b, err := json.MarshalIndent(cfg, "", "  "); err == nil {
-		if err := os.WriteFile(filepath.Join(dir, "config.json"), b, 0o644); err != nil {
-			return nil, err
-		}
-	}
 	r := &Recorder{start: time.Now(), queue: make(chan func(), 4096), done: make(chan struct{})}
 	var err error
-	if r.events, err = r.create(dir, "events.csv", "t_ms", "unix_ms", "type", "worker", "epoch", "details"); err != nil {
-		r.closeFiles()
-		return nil, err
-	}
-	if r.throughput, err = r.create(dir, "throughput.csv", "t_ms", "worker", "state", "window_items_per_s", "assigned_ratio", "actual_ratio", "drift"); err != nil {
-		r.closeFiles()
+	if r.events, r.throughput, r.files, err = openFiles(dir, cfg); err != nil {
 		return nil, err
 	}
 	go r.writer()
 	return r, nil
 }
 
-func (r *Recorder) create(dir, name string, header ...string) (*csv.Writer, error) {
-	f, err := os.Create(filepath.Join(dir, name))
+// Restart begins a fresh recording in dir: new CSV files and config.json,
+// t_ms counted from now, and the in-memory events, jobs and history cleared.
+func (r *Recorder) Restart(dir string, cfg any) error {
+	events, throughput, files, err := openFiles(dir, cfg)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	r.files = append(r.files, f)
-	w := csv.NewWriter(f)
-	w.Write(header)
-	w.Flush()
-	return w, w.Error()
+	r.mu.Lock()
+	r.start = time.Now()
+	r.recent, r.jobs, r.samples = nil, nil, nil
+	r.mu.Unlock()
+	// Swap on the writer goroutine, after every write queued before now.
+	r.enqueue(func() {
+		r.events.Flush()
+		r.throughput.Flush()
+		r.closeFiles()
+		r.events, r.throughput, r.files = events, throughput, files
+	})
+	return nil
+}
+
+func openFiles(dir string, cfg any) (events, throughput *csv.Writer, files []*os.File, err error) {
+	if err = os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	if b, jerr := json.MarshalIndent(cfg, "", "  "); jerr == nil {
+		if err = os.WriteFile(filepath.Join(dir, "config.json"), b, 0o644); err != nil {
+			return
+		}
+	}
+	create := func(name string, header ...string) *csv.Writer {
+		if err != nil {
+			return nil
+		}
+		var f *os.File
+		if f, err = os.Create(filepath.Join(dir, name)); err != nil {
+			return nil
+		}
+		files = append(files, f)
+		w := csv.NewWriter(f)
+		w.Write(header)
+		w.Flush()
+		err = w.Error()
+		return w
+	}
+	events = create("events.csv", "t_ms", "unix_ms", "type", "worker", "epoch", "details")
+	throughput = create("throughput.csv", "t_ms", "worker", "state", "window_items_per_s", "assigned_ratio", "actual_ratio", "drift")
+	if err != nil {
+		for _, f := range files {
+			f.Close()
+		}
+	}
+	return
 }
 
 func (r *Recorder) writer() {
@@ -143,8 +176,8 @@ func (r *Recorder) enqueue(f func()) {
 
 func (r *Recorder) Event(typ, worker string, epoch uint64, details string) {
 	now := time.Now()
-	e := Event{TMs: now.Sub(r.start).Milliseconds(), UnixMs: now.UnixMilli(), Type: typ, Worker: worker, Epoch: epoch, Details: details}
 	r.mu.Lock()
+	e := Event{TMs: now.Sub(r.start).Milliseconds(), UnixMs: now.UnixMilli(), Type: typ, Worker: worker, Epoch: epoch, Details: details}
 	r.recent = append(r.recent, e)
 	if len(r.recent) > recentCap {
 		r.recent = r.recent[len(r.recent)-recentCap:]
@@ -160,7 +193,9 @@ func (r *Recorder) Event(typ, worker string, epoch uint64, details string) {
 }
 
 func (r *Recorder) Throughput(rows []ThroughputRow) {
+	r.mu.Lock()
 	t := strconv.FormatInt(time.Since(r.start).Milliseconds(), 10)
+	r.mu.Unlock()
 	r.enqueue(func() {
 		for _, row := range rows {
 			r.throughput.Write([]string{

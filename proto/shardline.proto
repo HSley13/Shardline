@@ -151,6 +151,7 @@ message ClusterState {
   repeated WorkerInfo workers = 2;
   uint64 jobs_completed = 3;
   bool adaptive = 4;
+  bool standby = 5; // waiting for a Start: workers connected, no jobs run
 }
 
 message ControlRequest {

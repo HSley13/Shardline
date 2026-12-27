@@ -1160,6 +1160,7 @@ type ClusterState struct {
 	Workers       []*WorkerInfo          `protobuf:"bytes,2,rep,name=workers,proto3" json:"workers,omitempty"`
 	JobsCompleted uint64                 `protobuf:"varint,3,opt,name=jobs_completed,json=jobsCompleted,proto3" json:"jobs_completed,omitempty"`
 	Adaptive      bool                   `protobuf:"varint,4,opt,name=adaptive,proto3" json:"adaptive,omitempty"`
+	Standby       bool                   `protobuf:"varint,5,opt,name=standby,proto3" json:"standby,omitempty"` // waiting for a Start: workers connected, no jobs run
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1218,6 +1219,13 @@ func (x *ClusterState) GetJobsCompleted() uint64 {
 func (x *ClusterState) GetAdaptive() bool {
 	if x != nil {
 		return x.Adaptive
+	}
+	return false
+}
+
+func (x *ClusterState) GetStandby() bool {
+	if x != nil {
+		return x.Standby
 	}
 	return false
 }
@@ -1381,13 +1389,14 @@ const file_shardline_proto_rawDesc = "" +
 	"\vitems_per_s\x18\b \x01(\x01R\titemsPerS\x12\x14\n" +
 	"\x05drift\x18\t \x01(\x01R\x05drift\x12\x14\n" +
 	"\x05cores\x18\n" +
-	" \x01(\rR\x05cores\"\xa1\x01\n" +
+	" \x01(\rR\x05cores\"\xbb\x01\n" +
 	"\fClusterState\x12\x1d\n" +
 	"\n" +
 	"plan_epoch\x18\x01 \x01(\x04R\tplanEpoch\x12/\n" +
 	"\aworkers\x18\x02 \x03(\v2\x15.shardline.WorkerInfoR\aworkers\x12%\n" +
 	"\x0ejobs_completed\x18\x03 \x01(\x04R\rjobsCompleted\x12\x1a\n" +
-	"\badaptive\x18\x04 \x01(\bR\badaptive\"\x86\x01\n" +
+	"\badaptive\x18\x04 \x01(\bR\badaptive\x12\x18\n" +
+	"\astandby\x18\x05 \x01(\bR\astandby\"\x86\x01\n" +
 	"\x0eControlRequest\x12\x1f\n" +
 	"\vworker_name\x18\x01 \x01(\tR\n" +
 	"workerName\x122\n" +
