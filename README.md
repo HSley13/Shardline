@@ -103,6 +103,10 @@ All screenshots come from a real local cluster: four workers with speeds 100, 60
 
 ![Throughput and latency charts during a slowdown](docs/screenshots/05-charts.png)
 
+**After every command.** Clicking *Slow ×3* on medium opens a live panel: the numbers just before compared with now, what the cluster is waiting for, and each reaction with its time since the click. Here the re-balance came 10.8 s later.
+
+![Live panel after a Slow ×3 command](docs/screenshots/11-live-panel.png)
+
 ![Results of the slowdown scenario](docs/screenshots/04-results-adaptation.png)
 
 **A crash.** The crashed worker is *suspected* the moment its connection breaks. Its unfinished range is reassigned to the others, and its share is spread over them, so no job fails.
