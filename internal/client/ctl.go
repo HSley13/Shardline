@@ -20,6 +20,8 @@ const ctlUsage = `Usage:
   shardline ctl [flags] crash <worker>           make the worker process exit
   shardline ctl [flags] heal <worker>            undo slow and freeze
   shardline ctl [flags] state                    print the cluster state
+  shardline ctl [flags] start                    begin a fresh run (epoch 0, new results)
+  shardline ctl [flags] standby                  stop running jobs until the next start
 
 Flags:
 `
@@ -53,11 +55,27 @@ func Ctl(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "epoch %d · jobs completed %d · adaptive %v\n", st.PlanEpoch, st.JobsCompleted, st.Adaptive)
+		mode := "running"
+		if st.Standby {
+			mode = "standby"
+		}
+		fmt.Fprintf(stdout, "%s · epoch %d · jobs completed %d · adaptive %v\n", mode, st.PlanEpoch, st.JobsCompleted, st.Adaptive)
 		for _, w := range st.Workers {
 			fmt.Fprintf(stdout, "  %-10s %-9s speed %5.1f  assigned %5.1f%%  actual %5.1f%%  %7.1f items/s\n",
 				w.Name, w.State, w.SpeedScore, 100*w.AssignedRatio, 100*w.ActualRatio, w.ItemsPerS)
 		}
+		return nil
+	}
+
+	if rest[0] == "start" || rest[0] == "standby" {
+		action := pb.LifecycleRequest_STANDBY
+		if rest[0] == "start" {
+			action = pb.LifecycleRequest_START
+		}
+		if _, err := cli.Lifecycle(ctx, &pb.LifecycleRequest{Action: action, AdminToken: *token}); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "%s: done\n", rest[0])
 		return nil
 	}
 
