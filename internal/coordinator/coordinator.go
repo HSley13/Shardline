@@ -101,7 +101,7 @@ func (w *worker) enqueue(m *pb.CoordinatorMessage) bool {
 }
 
 func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
-	rec, err := eventlog.New(cfg.ResultsDir, cfg)
+	rec, err := eventlog.New(cfg.ResultsDir, redacted(cfg))
 	if err != nil {
 		return nil, fmt.Errorf("results directory: %w", err)
 	}
@@ -127,6 +127,17 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 		mon:        monitor.New(monCfg),
 		jobs:       map[uint64]*job{},
 	}, nil
+}
+
+// redacted returns cfg with its secrets masked, for config.json: that file
+// can be downloaded from the dashboard by anyone.
+func redacted(cfg config.Coordinator) config.Coordinator {
+	for _, tok := range []*string{&cfg.AdminToken, &cfg.JoinToken} {
+		if *tok != "" {
+			*tok = "(set)"
+		}
+	}
+	return cfg
 }
 
 // Events returns up to n of the most recent events, oldest first.
@@ -225,7 +236,7 @@ func (c *Coordinator) Start() error {
 	c.cfg.Adaptive, c.cfg.ResultsDir = c.adaptive0, dir
 	c.mon = monitor.New(c.monCfg)
 	c.standby, c.lastViewer = false, time.Now()
-	if err := c.rec.Restart(dir, c.cfg); err != nil {
+	if err := c.rec.Restart(dir, redacted(c.cfg)); err != nil {
 		c.mu.Unlock()
 		return fmt.Errorf("new results directory: %w", err)
 	}

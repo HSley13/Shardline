@@ -537,3 +537,27 @@ func TestIdleStandby(t *testing.T) {
 		t.Fatalf("expected an idle STANDBY event; events: %v", cl.c.Events(10))
 	}
 }
+
+func TestConfigFileHasNoSecrets(t *testing.T) {
+	cl := newCluster(t, func(c *config.Coordinator) {
+		c.AdminToken, c.JoinToken = "admin-secret", "join-secret"
+	})
+	check := func(when string) {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(cl.c.ResultsDir(), "config.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "admin-secret") || strings.Contains(string(b), "join-secret") {
+			t.Fatalf("%s: config.json leaks a token: %s", when, b)
+		}
+		if !strings.Contains(string(b), `"AdminToken": "(set)"`) {
+			t.Fatalf("%s: config.json should say the token is set", when)
+		}
+	}
+	check("at start")
+	if err := cl.c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	check("after a fresh start")
+}
