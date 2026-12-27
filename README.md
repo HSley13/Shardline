@@ -6,6 +6,8 @@ Shardline splits each inference job across a cluster of workers in proportion to
 
 Everything runs from one small executable, with a live web dashboard where you can slow down, freeze or crash any worker and watch the cluster react.
 
+**Live demo:** [shardline.hslay13.online](https://shardline.hslay13.online), a cluster running on a Raspberry Pi 5. Anyone can watch; starting a run and the action buttons need an access code.
+
 _Term project for CSIE52400 Distributed Systems, National Dong Hwa University, Fall 2026._
 
 ---
@@ -31,9 +33,8 @@ From a clone of this repository, run `./shardline.sh` or `.\shardline.ps1` inste
 ```
   1) Run locally   — start a cluster on this machine and open the dashboard
   2) Demo          — like 1, then play the scenario: slowdown → crash → rejoin → hang → recovery
-  3) Live cluster  — open the dashboard of a real multi-machine cluster (when one is configured)
-  4) Join live     — make this computer a worker in that cluster
-  5) Stop          — stop everything this script started
+  3) Live cluster  — open the dashboard of the cluster running on a Raspberry Pi 5
+  4) Stop          — stop everything this script started
 ```
 
 The dashboard opens at **http://localhost:7473**. To skip the menu, pass the choice directly: `./shardline.sh demo`, `./shardline.sh stop`.
@@ -150,7 +151,7 @@ Run with `--adaptive=false` to get a static scheduler on the same code, for comp
 | `./shardline.sh local` | start a cluster on this machine (coordinator, 4 workers, client) and open the dashboard |
 | `./shardline.sh demo` | like `local`, then play a narrated scenario in the terminal: slowdown → crash → rejoin → hang → recovery |
 | `./shardline.sh stop` | stop everything the script started |
-| `./shardline.sh live` / `join` | open, or join as a worker, a multi-machine cluster (when one is configured) |
+| `./shardline.sh live` | open the live dashboard on the Raspberry Pi |
 | `… --docker` / `--binary` | force containers, or the downloaded executable, instead of choosing automatically |
 | `… --offline` | use the executables in `dist/` (or the image tarball) instead of downloading |
 
