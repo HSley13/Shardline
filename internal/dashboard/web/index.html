@@ -383,7 +383,7 @@ const I18N = {
     signed_in_as: "Signed in as", logout: "Sign out", delete_account: "Delete account",
     delete_title: "Delete your account?", delete_text: "Your username and password hash are erased and you are signed out. This cannot be undone.",
     delete_confirm: "Delete my account", cancel: "Cancel", deleted: "Your account was deleted",
-    tile_accuracy: "Model accuracy, last 20 jobs", acc_note: "handwritten digits recognised correctly",
+    tile_accuracy: "Model accuracy, last 20 jobs", acc_note: "the same model on the same test images, so it stays put however the work is split",
     live: "Live", reconnecting: "Reconnecting…", connecting: "Connecting…",
     mode_on: "Adaptive re-sharding", mode_off: "Static baseline", mode_standby: "Standby",
     standby_title: "The cluster is on standby",
@@ -456,7 +456,7 @@ const I18N = {
     signed_in_as: "已登入：", logout: "登出", delete_account: "刪除帳號",
     delete_title: "要刪除你的帳號嗎？", delete_text: "你的使用者名稱與密碼雜湊值將被清除，並會登出。此動作無法復原。",
     delete_confirm: "刪除我的帳號", cancel: "取消", deleted: "你的帳號已刪除",
-    tile_accuracy: "模型準確率（最近 20 筆）", acc_note: "手寫數字辨識正確的比例",
+    tile_accuracy: "模型準確率（最近 20 筆）", acc_note: "同一模型、同一批測試影像，無論如何分配工作，結果都不變",
     live: "即時連線", reconnecting: "重新連線中…", connecting: "連線中…",
     mode_on: "自適應重新分片", mode_off: "靜態基準", mode_standby: "待命中",
     standby_title: "叢集待命中",
@@ -866,7 +866,7 @@ function renderThroughput(workers, s) {
     points: s.history.map((h) => ({ t: h.unixMs, v: h.itemsPerS && h.itemsPerS[n] != null ? h.itemsPerS[n] : null })),
   }));
   $("tpLegend").replaceChildren(...series.map((sr) => el("span", {}, el("i", { style: { background: sr.color } }), sr.name)));
-  lineChart($("tpPlot"), { series, t0, t1, markers: reshardMarkers(s), unit: "items/s" });
+  lineChart($("tpPlot"), { series, t0, t1, markers: reshardMarkers(s), unit: "images/s" });
   $("tpTable").replaceChildren(
     el("tr", {}, el("th", { textContent: t("col_worker") }), el("th", { className: "num", textContent: t("col_ips") }), el("th", { className: "num", textContent: t("col_measured") }), el("th", { className: "num", textContent: t("col_assigned") })),
     ...workers.map((w) => el("tr", {}, el("td", { textContent: w.name }), el("td", { className: "num", textContent: fmtNum(w.itemsPerS) }),
