@@ -64,6 +64,7 @@ func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) erro
 	var hs *http.Server
 	if httpLis != nil {
 		runner := showcase.New(c)
+		c.SetBeforeLifecycle(runner.Stop)
 		defer runner.Stop()
 		hs = &http.Server{Handler: dashboard.Handler(c, dashboard.Options{AdminToken: c.cfg.AdminToken, Showcase: runner}), ReadHeaderTimeout: 5 * time.Second}
 		go func() {
@@ -111,6 +112,21 @@ func (c *Coordinator) Control(_ context.Context, req *pb.ControlRequest) (*pb.Em
 	}
 	if err := c.ControlWorker(req.WorkerName, req.Control); err != nil {
 		return nil, err
+	}
+	return &pb.Empty{}, nil
+}
+
+func (c *Coordinator) Lifecycle(_ context.Context, req *pb.LifecycleRequest) (*pb.Empty, error) {
+	if !tokenOK(c.cfg.AdminToken, req.AdminToken) {
+		return nil, status.Error(codes.PermissionDenied, "invalid admin token")
+	}
+	switch req.Action {
+	case pb.LifecycleRequest_START:
+		if err := c.Start(); err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+	default:
+		c.Standby("requested")
 	}
 	return &pb.Empty{}, nil
 }

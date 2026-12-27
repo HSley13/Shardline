@@ -4,8 +4,10 @@
 package coordinator
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +30,10 @@ type Coordinator struct {
 	det        detector.Config
 	rec        *eventlog.Recorder
 	minSamples int
+	monCfg     monitor.Config
+	// beforeLifecycle runs (outside the lock) before Start and Standby, e.g.
+	// to stop a running showcase scenario.
+	beforeLifecycle func()
 
 	// mu guards everything below and the mutable fields of each worker.
 	mu            sync.Mutex
@@ -39,6 +45,8 @@ type Coordinator struct {
 	jobs          map[uint64]*job
 	nextJobID     uint64
 	jobsCompleted uint64
+	standby       bool      // no jobs run until Start
+	lastViewer    time.Time // last time someone watched the dashboard
 }
 
 // worker is one Connect session. A worker that reconnects gets a new session
@@ -97,7 +105,17 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 	if err != nil {
 		return nil, fmt.Errorf("results directory: %w", err)
 	}
+	monCfg := monitor.Config{
+		Threshold:  cfg.DriftThreshold,
+		Hysteresis: cfg.Hysteresis,
+		Cooldown:   cfg.Cooldown,
+		MinShare:   cfg.MinShare,
+		MinSamples: max(1, cfg.Window/2),
+	}
 	return &Coordinator{
+		monCfg:     monCfg,
+		standby:    cfg.Standby,
+		lastViewer: time.Now(),
 		cfg:        cfg,
 		adaptive0:  cfg.Adaptive,
 		log:        log,
@@ -106,14 +124,8 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 		minSamples: max(1, cfg.Window/2),
 		workers:    map[uint32]*worker{},
 		ratios:     map[uint32]float64{},
-		mon: monitor.New(monitor.Config{
-			Threshold:  cfg.DriftThreshold,
-			Hysteresis: cfg.Hysteresis,
-			Cooldown:   cfg.Cooldown,
-			MinShare:   cfg.MinShare,
-			MinSamples: max(1, cfg.Window/2),
-		}),
-		jobs: map[uint64]*job{},
+		mon:        monitor.New(monCfg),
+		jobs:       map[uint64]*job{},
 	}, nil
 }
 
@@ -123,8 +135,13 @@ func (c *Coordinator) Events(n int) []eventlog.Event { return c.rec.Recent(n) }
 // Jobs returns up to n of the most recently finished jobs, oldest first.
 func (c *Coordinator) Jobs(n int) []eventlog.Job { return c.rec.RecentJobs(n) }
 
-// ResultsDir is where this coordinator writes its CSV metrics.
-func (c *Coordinator) ResultsDir() string { return c.cfg.ResultsDir }
+// ResultsDir is where this coordinator currently writes its CSV metrics
+// (a fresh Start moves it).
+func (c *Coordinator) ResultsDir() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cfg.ResultsDir
+}
 
 // Announce records an event that does not come from the cluster itself,
 // such as showcase narration.
@@ -177,6 +194,63 @@ func (c *Coordinator) Reset() {
 	c.mon.ResetStreak()
 	c.rec.Event(eventlog.Reset, "", c.epoch, fmt.Sprintf("healed %d workers; adaptive=%v", len(open), c.cfg.Adaptive))
 	c.applyRatiosLocked(monitor.ApplyFloor(weights, c.cfg.MinShare), "RESET")
+}
+
+// SetBeforeLifecycle registers f to run before Start and Standby.
+func (c *Coordinator) SetBeforeLifecycle(f func()) { c.beforeLifecycle = f }
+
+// Touch records that someone is watching the dashboard (see IdleStandby).
+func (c *Coordinator) Touch() {
+	c.mu.Lock()
+	c.lastViewer = time.Now()
+	c.mu.Unlock()
+}
+
+// Start begins a fresh run: in-flight jobs end, the registry, plan epoch and
+// counters reset to zero, the recorder starts a new results directory, and
+// every worker session is closed so the workers reconnect and rejoin (epochs
+// 1, 2, …). It also ends standby.
+func (c *Coordinator) Start() error {
+	if c.beforeLifecycle != nil {
+		c.beforeLifecycle()
+	}
+	c.mu.Lock()
+	dir := filepath.Join(filepath.Dir(c.cfg.ResultsDir), time.Now().Format("20060102-150405"))
+	for _, j := range c.jobs {
+		j.finishLocked(errors.New("cluster restarted"))
+	}
+	old := c.workers
+	c.workers, c.ratios = map[uint32]*worker{}, map[uint32]float64{}
+	c.epoch, c.jobsCompleted, c.nextJobID, c.nextWorkerID = 0, 0, 0, 0
+	c.cfg.Adaptive, c.cfg.ResultsDir = c.adaptive0, dir
+	c.mon = monitor.New(c.monCfg)
+	c.standby, c.lastViewer = false, time.Now()
+	if err := c.rec.Restart(dir, c.cfg); err != nil {
+		c.mu.Unlock()
+		return fmt.Errorf("new results directory: %w", err)
+	}
+	c.rec.Event(eventlog.Start, "", 0, "fresh run; results in "+dir)
+	c.log.Info("fresh run started", "results", dir)
+	c.mu.Unlock()
+	for _, w := range old {
+		w.close()
+	}
+	return nil
+}
+
+// Standby stops running jobs until the next Start; workers stay connected.
+func (c *Coordinator) Standby(reason string) {
+	if c.beforeLifecycle != nil {
+		c.beforeLifecycle()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.standby {
+		return
+	}
+	c.standby = true
+	c.rec.Event(eventlog.Standby, "", c.epoch, reason)
+	c.log.Info("standby", "reason", reason)
 }
 
 // History returns the per-second samples behind the dashboard's charts.
@@ -423,8 +497,12 @@ func (c *Coordinator) supervise(now time.Time) {
 			}
 		}
 	}
+	idle := c.cfg.IdleStandby > 0 && !c.standby && now.Sub(c.lastViewer) > c.cfg.IdleStandby
 	c.mu.Unlock()
 	c.dispatch(sends)
+	if idle {
+		c.Standby(fmt.Sprintf("nobody viewed the dashboard for %v", c.cfg.IdleStandby))
+	}
 }
 
 // checkDrift compares measured and assigned shares, records throughput.csv
@@ -432,6 +510,9 @@ func (c *Coordinator) supervise(now time.Time) {
 func (c *Coordinator) checkDrift(now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.standby {
+		return // no jobs, so nothing is being measured
+	}
 	live := c.liveLocked()
 	in := make([]monitor.Input, len(live))
 	for i, w := range live {
@@ -477,6 +558,7 @@ func (c *Coordinator) State() *pb.ClusterState {
 		PlanEpoch:     c.epoch,
 		JobsCompleted: c.jobsCompleted,
 		Adaptive:      c.cfg.Adaptive,
+		Standby:       c.standby,
 	}
 	for _, w := range c.sortedLocked() {
 		st.Workers = append(st.Workers, &pb.WorkerInfo{

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -455,4 +457,80 @@ func TestSetAdaptiveAndReset(t *testing.T) {
 		v, a := find(st, "victim").ItemsPerS, find(st, "a").ItemsPerS
 		return v > 0 && a > 0 && v > 0.6*a
 	})
+}
+
+func TestStandbyAndFreshStart(t *testing.T) {
+	cl := newCluster(t, func(c *config.Coordinator) {
+		fast(true)(c)
+		c.Standby = true
+		c.ResultsDir = filepath.Join(t.TempDir(), "results", "first")
+	})
+	cl.addWorker("a", 100, "")
+	cl.addWorker("b", 50, "")
+	cl.addWorker("c", 25, "")
+	st := cl.waitFor("3 workers", 10*time.Second, alive(3))
+	if !st.Standby {
+		t.Fatal("cluster should start in standby")
+	}
+	if _, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 1, NumItems: 10}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("job in standby: %v, want Unavailable", err)
+	}
+
+	firstDir := cl.c.ResultsDir()
+	if err := cl.c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Fresh run: everything restarts from zero and the workers rejoin.
+	st = cl.c.State()
+	if st.Standby || st.PlanEpoch != 0 || st.JobsCompleted != 0 || len(st.Workers) != 0 {
+		t.Fatalf("right after Start: %+v", st)
+	}
+	events := cl.c.Events(10)
+	if len(events) == 0 || events[0].Type != eventlog.Start || events[0].Epoch != 0 {
+		t.Fatalf("the fresh run should begin with START at epoch 0; events: %v", events)
+	}
+	st = cl.waitFor("workers to rejoin", 10*time.Second, alive(3))
+	if st.PlanEpoch != 3 {
+		t.Fatalf("after 3 rejoins the epoch should be 3, got %d", st.PlanEpoch)
+	}
+	if cl.c.ResultsDir() == firstDir {
+		t.Fatal("a fresh run should write to a new results directory")
+	}
+	if _, err := os.Stat(filepath.Join(cl.c.ResultsDir(), "events.csv")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 2, NumItems: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.JobId != 1 {
+		t.Fatalf("job ids restart at 1, got %d", res.JobId)
+	}
+
+	cl.c.Standby("test")
+	if _, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 3, NumItems: 10}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("job after Standby: %v, want Unavailable", err)
+	}
+}
+
+func TestIdleStandby(t *testing.T) {
+	cl := newCluster(t, func(c *config.Coordinator) {
+		fast(true)(c)
+		c.IdleStandby = 300 * time.Millisecond
+	})
+	cl.addWorker("a", 100, "")
+	cl.waitFor("worker", 10*time.Second, alive(1))
+	// Someone watching keeps it running…
+	for range 6 {
+		cl.c.Touch()
+		time.Sleep(100 * time.Millisecond)
+	}
+	if cl.c.State().Standby {
+		t.Fatal("went to standby while being watched")
+	}
+	// …nobody watching sends it to standby.
+	cl.waitFor("idle standby", 5*time.Second, func(st *pb.ClusterState) bool { return st.Standby })
+	if !cl.hasEvent(eventlog.Standby, "", "nobody viewed") {
+		t.Fatalf("expected an idle STANDBY event; events: %v", cl.c.Events(10))
+	}
 }
