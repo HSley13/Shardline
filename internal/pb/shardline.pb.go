@@ -73,10 +73,11 @@ func (WorkerState) EnumDescriptor() ([]byte, []int) {
 type WorkerControl_Action int32
 
 const (
-	WorkerControl_HEAL   WorkerControl_Action = 0 // clear slowdown and freeze
+	WorkerControl_HEAL   WorkerControl_Action = 0 // back to the declared speed, and unfreeze
 	WorkerControl_SLOW   WorkerControl_Action = 1 // multiply per-item work by factor
 	WorkerControl_FREEZE WorkerControl_Action = 2 // stop heartbeats and work, keep the stream open (a hang)
 	WorkerControl_CRASH  WorkerControl_Action = 3 // exit the process immediately
+	WorkerControl_FAST   WorkerControl_Action = 4 // divide per-item work by factor, never beyond the machine's real speed
 )
 
 // Enum value maps for WorkerControl_Action.
@@ -86,12 +87,14 @@ var (
 		1: "SLOW",
 		2: "FREEZE",
 		3: "CRASH",
+		4: "FAST",
 	}
 	WorkerControl_Action_value = map[string]int32{
 		"HEAL":   0,
 		"SLOW":   1,
 		"FREEZE": 2,
 		"CRASH":  3,
+		"FAST":   4,
 	}
 )
 
@@ -1448,16 +1451,17 @@ const file_shardline_proto_rawDesc = "" +
 	"\x03end\x18\x06 \x01(\rR\x03end\x12\x1c\n" +
 	"\tchecksums\x18\a \x03(\x02R\tchecksums\x12\x1d\n" +
 	"\n" +
-	"compute_ms\x18\b \x01(\x01R\tcomputeMs\"\x95\x01\n" +
+	"compute_ms\x18\b \x01(\x01R\tcomputeMs\"\x9f\x01\n" +
 	"\rWorkerControl\x127\n" +
 	"\x06action\x18\x01 \x01(\x0e2\x1f.shardline.WorkerControl.ActionR\x06action\x12\x16\n" +
-	"\x06factor\x18\x02 \x01(\x01R\x06factor\"3\n" +
+	"\x06factor\x18\x02 \x01(\x01R\x06factor\"=\n" +
 	"\x06Action\x12\b\n" +
 	"\x04HEAL\x10\x00\x12\b\n" +
 	"\x04SLOW\x10\x01\x12\n" +
 	"\n" +
 	"\x06FREEZE\x10\x02\x12\t\n" +
-	"\x05CRASH\x10\x03\"i\n" +
+	"\x05CRASH\x10\x03\x12\b\n" +
+	"\x04FAST\x10\x04\"i\n" +
 	"\n" +
 	"JobRequest\x12\x19\n" +
 	"\bjob_seed\x18\x01 \x01(\x04R\ajobSeed\x12\x1b\n" +

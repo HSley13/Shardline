@@ -251,8 +251,10 @@ func TestControl(t *testing.T) {
 	}{
 		{"unknown action", `{"worker":"fast","action":"EXPLODE"}`, http.StatusBadRequest},
 		{"slow without factor", `{"worker":"fast","action":"SLOW"}`, http.StatusBadRequest},
+		{"fast without factor", `{"worker":"fast","action":"FAST"}`, http.StatusBadRequest},
 		{"unknown worker", `{"worker":"ghost","action":"HEAL"}`, http.StatusNotFound},
 		{"ok", `{"worker":"fast","action":"SLOW","factor":3}`, http.StatusNoContent},
+		{"fast ok", `{"worker":"fast","action":"FAST","factor":2}`, http.StatusNoContent},
 	}
 	for _, tc := range cases {
 		if code, _ := e.post(c, "/api/control", tc.body); code != tc.want {
@@ -267,7 +269,7 @@ func TestControl(t *testing.T) {
 	if res.StatusCode != http.StatusUnsupportedMediaType {
 		t.Errorf("form post: %d, want 415", res.StatusCode)
 	}
-	if len(e.src.sent) != 1 || e.src.sent[0] != "SLOW" {
+	if len(e.src.sent) != 2 || e.src.sent[0] != "SLOW" || e.src.sent[1] != "FAST" {
 		t.Fatalf("actions reaching the source: %v", e.src.sent)
 	}
 }

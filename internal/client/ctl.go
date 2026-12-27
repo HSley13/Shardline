@@ -16,9 +16,10 @@ import (
 
 const ctlUsage = `Usage:
   shardline ctl [flags] slow <worker> <factor>   multiply the worker's per-item work (factor ≥ 1)
+  shardline ctl [flags] fast <worker> <factor>   divide it, up to the machine's real speed (factor ≥ 1)
   shardline ctl [flags] freeze <worker>          stop its heartbeats and work, keep the connection (a hang)
   shardline ctl [flags] crash <worker>           make the worker process exit
-  shardline ctl [flags] heal <worker>            undo slow and freeze
+  shardline ctl [flags] heal <worker>            back to its declared speed, and unfreeze
   shardline ctl [flags] state                    print the cluster state
   shardline ctl [flags] start                    begin a fresh run (epoch 0, new results)
   shardline ctl [flags] standby                  stop running jobs until the next start
@@ -95,6 +96,7 @@ func parseAction(args []string) (*pb.WorkerControl, string, error) {
 	actions := map[string]pb.WorkerControl_Action{
 		"heal":   pb.WorkerControl_HEAL,
 		"slow":   pb.WorkerControl_SLOW,
+		"fast":   pb.WorkerControl_FAST,
 		"freeze": pb.WorkerControl_FREEZE,
 		"crash":  pb.WorkerControl_CRASH,
 	}
@@ -106,9 +108,9 @@ func parseAction(args []string) (*pb.WorkerControl, string, error) {
 		return nil, "", fmt.Errorf("%s needs a worker name", args[0])
 	}
 	ctl := &pb.WorkerControl{Action: action}
-	if action == pb.WorkerControl_SLOW {
+	if action == pb.WorkerControl_SLOW || action == pb.WorkerControl_FAST {
 		if len(args) < 3 {
-			return nil, "", fmt.Errorf("slow needs a factor, e.g. slow %s 3", args[1])
+			return nil, "", fmt.Errorf("%s needs a factor, e.g. %s %s 2", args[0], args[0], args[1])
 		}
 		f, err := strconv.ParseFloat(args[2], 64)
 		if err != nil || f < 1 {

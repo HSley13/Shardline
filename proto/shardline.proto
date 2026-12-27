@@ -88,10 +88,11 @@ message ChunkResult {
 
 message WorkerControl {
   enum Action {
-    HEAL = 0;   // clear slowdown and freeze
+    HEAL = 0;   // back to the declared speed, and unfreeze
     SLOW = 1;   // multiply per-item work by factor
     FREEZE = 2; // stop heartbeats and work, keep the stream open (a hang)
     CRASH = 3;  // exit the process immediately
+    FAST = 4;   // divide per-item work by factor, never beyond the machine's real speed
   }
   Action action = 1;
   double factor = 2;

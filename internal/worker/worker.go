@@ -52,7 +52,7 @@ type Worker struct {
 	emulate  float64 // work multiplier for an emulated speed (1 when measured)
 	exit     func(code int)
 
-	slow      atomic.Uint64 // float64 bits of the SLOW factor (1 = normal)
+	slow      atomic.Uint64 // float64 bits of the work multiplier set by SLOW or FAST (1 = normal)
 	recentIPS atomic.Uint64 // float64 bits of the last chunk's items/s
 
 	freezeMu sync.Mutex
@@ -343,6 +343,12 @@ func (w *Worker) control(c *pb.WorkerControl) {
 	case pb.WorkerControl_SLOW:
 		if c.Factor >= 1 {
 			w.slow.Store(math.Float64bits(c.Factor))
+		}
+	case pb.WorkerControl_FAST:
+		// Less emulated work per item; the kernel never goes below one real
+		// prediction per item, so a worker can at most reach the machine's speed.
+		if c.Factor >= 1 {
+			w.slow.Store(math.Float64bits(1 / c.Factor))
 		}
 	case pb.WorkerControl_FREEZE:
 		w.setFrozen(true)

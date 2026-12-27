@@ -47,3 +47,22 @@ func TestNoDelayConfiguredMeansNoMarker(t *testing.T) {
 		t.Fatal("no marker should be written when the delay is off")
 	}
 }
+
+func TestSlowFastAndHeal(t *testing.T) {
+	w := New(config.Worker{Name: "w", Speed: 25, Threads: 1}, quiet)
+	steps := []struct {
+		ctl  *pb.WorkerControl
+		want float64
+	}{
+		{&pb.WorkerControl{Action: pb.WorkerControl_SLOW, Factor: 3}, 3},
+		{&pb.WorkerControl{Action: pb.WorkerControl_FAST, Factor: 2}, 0.5},
+		{&pb.WorkerControl{Action: pb.WorkerControl_FAST, Factor: 0.5}, 0.5}, // invalid factors are ignored
+		{&pb.WorkerControl{Action: pb.WorkerControl_HEAL}, 1},
+	}
+	for _, s := range steps {
+		w.control(s.ctl)
+		if got := w.slowFactor(); got != s.want {
+			t.Fatalf("after %v %v: work multiplier %v, want %v", s.ctl.Action, s.ctl.Factor, got, s.want)
+		}
+	}
+}

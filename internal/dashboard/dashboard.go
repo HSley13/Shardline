@@ -213,8 +213,8 @@ func (h *handler) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctl := &pb.WorkerControl{Action: pb.WorkerControl_Action(action), Factor: req.Factor}
-	if ctl.Action == pb.WorkerControl_SLOW && req.Factor < 1 {
-		http.Error(w, "slow needs a factor ≥ 1", http.StatusBadRequest)
+	if (ctl.Action == pb.WorkerControl_SLOW || ctl.Action == pb.WorkerControl_FAST) && req.Factor < 1 {
+		http.Error(w, "slow and fast need a factor ≥ 1", http.StatusBadRequest)
 		return
 	}
 	if err := h.src.ControlWorker(req.Worker, ctl); err != nil {

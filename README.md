@@ -172,9 +172,10 @@ Every role is a subcommand of one executable (`bin/shardline` after `make`):
 | `shardline client --coordinator <host>:7474 --jobs 0` | submit jobs continuously (or `--jobs N`) and verify every result |
 | `shardline ctl state` | print the cluster: mode, epoch, jobs, and each worker's state, share and throughput |
 | `shardline ctl slow <worker> 3` | make a worker 3× slower |
+| `shardline ctl fast <worker> 2` | make a worker 2× faster, up to the machine's real speed |
 | `shardline ctl freeze <worker>` | make a worker hang: connection open, no heartbeats |
 | `shardline ctl crash <worker>` | make a worker process exit |
-| `shardline ctl heal <worker>` | undo slow and freeze |
+| `shardline ctl heal <worker>` | back to its declared speed, and unfreeze |
 | `shardline ctl start` / `standby` | begin a fresh run (epoch 0, new results) / pause jobs until the next start |
 | `shardline version` | print the version |
 
