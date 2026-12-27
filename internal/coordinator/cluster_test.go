@@ -588,3 +588,20 @@ func TestJobCutOffByFreshStartIsNotRecorded(t *testing.T) {
 		t.Fatalf("the new run should start with no jobs, got %+v", jobs)
 	}
 }
+
+func TestControlCommandsAreLogged(t *testing.T) {
+	cl := newCluster(t, fast(true))
+	cl.addWorker("w", 100, "")
+	cl.waitFor("1 worker", 10*time.Second, alive(1))
+	cl.control("w", pb.WorkerControl_SLOW, 3)
+	cl.control("w", pb.WorkerControl_HEAL, 0)
+	if !cl.hasEvent(eventlog.Control, "w", "action=SLOW factor=3") || !cl.hasEvent(eventlog.Control, "w", "action=HEAL") {
+		t.Fatalf("commands should appear in the event log; events: %v", cl.c.Events(10))
+	}
+	if err := cl.c.ControlWorker("ghost", &pb.WorkerControl{Action: pb.WorkerControl_HEAL}); err == nil {
+		t.Fatal("a command to an unknown worker should fail")
+	}
+	if cl.hasEvent(eventlog.Control, "ghost", "") {
+		t.Fatal("a command that was not delivered must not be logged")
+	}
+}

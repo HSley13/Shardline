@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"google.golang.org/grpc"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/HSley13/shardline/internal/config"
 	"github.com/HSley13/shardline/internal/dashboard"
+	"github.com/HSley13/shardline/internal/eventlog"
 	"github.com/HSley13/shardline/internal/pb"
 	"github.com/HSley13/shardline/internal/showcase"
 )
@@ -147,6 +149,14 @@ func (c *Coordinator) ControlWorker(name string, ctl *pb.WorkerControl) error {
 	if target == nil || !target.enqueue(&pb.CoordinatorMessage{Msg: &pb.CoordinatorMessage_Control{Control: ctl}}) {
 		return status.Errorf(codes.NotFound, "no connected worker named %q", name)
 	}
+	// Logged so every viewer can see what was done and line up what followed.
+	detail := "action=" + ctl.Action.String()
+	if ctl.Action == pb.WorkerControl_SLOW || ctl.Action == pb.WorkerControl_FAST {
+		detail += " factor=" + strconv.FormatFloat(ctl.Factor, 'g', -1, 64)
+	}
+	c.mu.Lock()
+	c.rec.Event(eventlog.Control, name, c.epoch, detail)
+	c.mu.Unlock()
 	c.log.Info("control sent", "worker", name, "action", ctl.Action.String(), "factor", ctl.Factor)
 	return nil
 }

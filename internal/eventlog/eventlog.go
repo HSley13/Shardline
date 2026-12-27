@@ -31,6 +31,7 @@ const (
 	Scenario     = "SCENARIO" // a showcase scenario started, stepped or finished
 	Start        = "START"    // a fresh run began (epoch 0)
 	Standby      = "STANDBY"  // jobs paused until the next Start
+	Control      = "CONTROL"  // a slow, fast, freeze, crash or heal command sent to a worker
 )
 
 const recentCap = 200
