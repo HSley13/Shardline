@@ -55,10 +55,10 @@ h1 { font-size: 20px; margin: 0; font-weight: 650; }
 h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 28px 0 10px; letter-spacing: .02em; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
 
-.tiles { display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr 1fr; gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .tile .label { color: var(--ink-2); font-size: 12px; }
 .tile .value { font-size: 28px; font-weight: 600; margin-top: 2px; }
-.tile.hero .value { font-size: 48px; line-height: 1.1; }
+.tile.hero .value { font-size: 40px; line-height: 1.1; }
 .tile .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
 
 .workers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
@@ -85,10 +85,11 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* Wide screens: charts stay visible on the right while the controls on the
    left are used. Narrow screens stack everything in one column. */
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-areas: "show side" "workers side" "events side"; column-gap: 20px; align-items: start; }
-.area-show { grid-area: show; } .area-workers { grid-area: workers; } .area-events { grid-area: events; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-areas: "tiles side" "show side" "workers side" "events side"; column-gap: 20px; align-items: start; }
+.area-tiles { grid-area: tiles; } .area-show { grid-area: show; } .area-workers { grid-area: workers; } .area-events { grid-area: events; }
 .side { grid-area: side; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
 .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.side > h2:first-child { margin-top: 0; }
 .chart h3 { font-size: 14px; margin: 0; font-weight: 600; }
 .chart .desc { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; min-height: 18px; }
@@ -191,7 +192,7 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 .standby button.primary { font-size: 14px; padding: 8px 18px; }
 .standby .hint { margin-left: 12px; display: inline; }
 @media (max-width: 1100px) {
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "show" "workers" "side" "events"; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tiles" "show" "workers" "side" "events"; }
   .side { position: static; max-height: none; overflow: visible; }
   .charts { grid-template-columns: 1fr 1fr; }
 }
@@ -255,15 +256,14 @@ button.primary:hover { opacity: .85; background: var(--ink); }
     <button type="button" class="primary" id="startBtn" data-i18n="start_fresh">Start a fresh run</button>
   </section>
 
-  <section class="tiles" aria-label="Summary">
+  <div class="layout">
+  <section class="tiles area-tiles" aria-label="Summary">
     <div class="card tile hero"><div class="label" data-i18n="tile_latency">Median job latency, last 20 jobs</div><div class="value" id="latency">–</div><div class="note" id="latencyNote">&nbsp;</div></div>
     <div class="card tile"><div class="label" data-i18n="tile_jobs">Jobs completed</div><div class="value" id="jobs">–</div></div>
     <div class="card tile"><div class="label" data-i18n="tile_alive">Workers alive</div><div class="value" id="alive">–</div></div>
     <div class="card tile"><div class="label" data-i18n="tile_accuracy">Model accuracy, last 20 jobs</div><div class="value" id="accuracy">–</div><div class="note" data-i18n="acc_note">handwritten digits recognised correctly</div></div>
     <div class="card tile"><div class="label" data-i18n="tile_epoch">Plan epoch</div><div class="value" id="epoch">–</div><div class="note" id="epochNote">&nbsp;</div></div>
   </section>
-
-  <div class="layout">
   <div class="area-show">
   <h2 data-i18n="showcase">Showcase</h2>
   <section aria-label="Showcase">
