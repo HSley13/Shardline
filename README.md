@@ -46,8 +46,9 @@ The dashboard opens at **http://localhost:7473**. To skip the menu, pass the cho
 A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 10**, and a client that submits jobs continuously; each job asks the cluster to classify 1000 handwritten-digit images. The dashboard first asks you to **sign in or create an account**; locally, anyone can register. It then shows:
 
 - **Workers:** state (alive / suspected / dead), measured throughput, and each worker's measured share of the work next to the share it was assigned.
-- **Throughput over time** per worker, and **job latency** over time. A vertical line marks each re-balance.
-- **Events:** joins, re-balances, reassigned work, suspicions, deaths and recoveries, with timestamps.
+- **Throughput over time** per worker, and **job latency** over time. A grey line marks each re-balance and a dashed blue line each command. Hover to read the values, which keep updating while the pointer rests; click to pin the tooltip.
+- **Events:** commands, joins, re-balances, reassigned work, suspicions, deaths and recoveries, with timestamps.
+- **A live panel** after every command or scenario: the numbers just before compared with now, every reaction in order with its time since the command, and what the cluster is waiting for next (for example, "suspected after 6.5 s; declared dead at 10 s — in 3 s").
 - **Fault buttons** on every worker:
 
 | Button      | What it simulates                           | What happens next                                                                                                                                       |
