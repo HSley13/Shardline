@@ -96,6 +96,10 @@ jobs:
           ./shardline.ps1 stop --binary
           Start-Sleep -Seconds 2
           if (Get-Process shardline -ErrorAction SilentlyContinue) { throw "processes left after stop" }
+      - name: cluster log (on failure)
+        if: failure()
+        shell: bash
+        run: tail -n 100 ~/.shardline/logs/local.log || true
       - name: shardline.ps1 on Windows PowerShell 5.1
         if: runner.os == 'Windows'
         shell: powershell

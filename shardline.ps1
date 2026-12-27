@@ -230,11 +230,30 @@ function Stop-DockerCluster {
 # Shared
 # ---------------------------------------------------------------------------
 
-function Wait-Ready {
-    for ($i = 0; $i -lt 120; $i++) {
-        try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://localhost:$Port/api/state" | Out-Null; return } catch { Start-Sleep -Milliseconds 500 }
+function Show-ClusterLog {
+    $log = Join-Path $HomeDir 'logs\local.log'
+    if (($Mode -eq 'binary') -and (Test-Path $log)) {
+        Write-Host "--- last lines of $log ---"
+        Get-Content $log -Tail 30 | ForEach-Object { Write-Host $_ }
     }
-    Fail "the dashboard did not come up on port $Port"
+}
+
+function Wait-Ready {
+    # 127.0.0.1 rather than localhost: on Windows, localhost tries IPv6 first.
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-Date) -lt $deadline) {
+        try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$Port/api/state" | Out-Null; return } catch { }
+        if (($Mode -eq 'binary') -and (Test-Path $PidFile)) {
+            $procId = ((Get-Content $PidFile -Raw).Trim() -split '\|', 2)[0]
+            if (-not (Get-Process -Id $procId -ErrorAction SilentlyContinue)) {
+                Show-ClusterLog
+                Fail 'the cluster exited during startup (log above)'
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    Show-ClusterLog
+    Fail "the dashboard did not come up on port $Port within 60 s (log above)"
 }
 
 function Open-Url($url) {

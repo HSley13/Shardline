@@ -187,11 +187,22 @@ stop_docker() {
 # Shared
 # ---------------------------------------------------------------------------
 
+show_log() {
+  if [ "$MODE" = binary ] && [ -f "$HOME_DIR/logs/local.log" ]; then
+    printf -- '--- last lines of %s ---\n' "$HOME_DIR/logs/local.log" >&2
+    tail -n 30 "$HOME_DIR/logs/local.log" >&2
+  fi
+}
+
 wait_ready() {
-  url="http://localhost:$PORT/api/state"
+  url="http://127.0.0.1:$PORT/api/state"
   i=0
-  while ! curl -fs "$url" >/dev/null 2>&1; do
-    i=$((i + 1)); [ $i -lt 120 ] || die "the dashboard did not come up on port $PORT (logs: ${MODE}…)"
+  while ! curl -fs --max-time 2 "$url" >/dev/null 2>&1; do
+    if [ "$MODE" = binary ] && [ -f "$PIDFILE" ] && ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+      show_log; die "the cluster exited during startup (log above)"
+    fi
+    i=$((i + 1))
+    if [ $i -ge 120 ]; then show_log; die "the dashboard did not come up on port $PORT within 60 s (log above)"; fi
     sleep 0.5
   done
 }
