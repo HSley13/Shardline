@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/HSley13/shardline/internal/auth"
 	"github.com/HSley13/shardline/internal/config"
 	"github.com/HSley13/shardline/internal/detector"
 	"github.com/HSley13/shardline/internal/eventlog"
@@ -29,6 +30,7 @@ type Coordinator struct {
 	log        *slog.Logger
 	det        detector.Config
 	rec        *eventlog.Recorder
+	auth       *auth.Service
 	minSamples int
 	monCfg     monitor.Config
 	// beforeLifecycle runs (outside the lock) before Start and Standby, e.g.
@@ -101,6 +103,10 @@ func (w *worker) enqueue(m *pb.CoordinatorMessage) bool {
 }
 
 func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
+	users, err := auth.New(auth.Config{Path: cfg.UsersFile, InviteCode: cfg.InviteCode})
+	if err != nil {
+		return nil, fmt.Errorf("user accounts: %w", err)
+	}
 	rec, err := eventlog.New(cfg.ResultsDir, redacted(cfg))
 	if err != nil {
 		return nil, fmt.Errorf("results directory: %w", err)
@@ -114,6 +120,7 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 	}
 	return &Coordinator{
 		monCfg:     monCfg,
+		auth:       users,
 		standby:    cfg.Standby,
 		lastViewer: time.Now(),
 		cfg:        cfg,
@@ -132,7 +139,7 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 // redacted returns cfg with its secrets masked, for config.json: that file
 // can be downloaded from the dashboard by anyone.
 func redacted(cfg config.Coordinator) config.Coordinator {
-	for _, tok := range []*string{&cfg.AdminToken, &cfg.JoinToken} {
+	for _, tok := range []*string{&cfg.AdminToken, &cfg.JoinToken, &cfg.InviteCode} {
 		if *tok != "" {
 			*tok = "(set)"
 		}

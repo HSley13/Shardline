@@ -40,6 +40,7 @@ func newCluster(t *testing.T, mutate func(*config.Coordinator)) *cluster {
 		t.Fatal(err)
 	}
 	cfg.ResultsDir = t.TempDir()
+	cfg.UsersFile = filepath.Join(t.TempDir(), "users.json")
 	if mutate != nil {
 		mutate(&cfg)
 	}

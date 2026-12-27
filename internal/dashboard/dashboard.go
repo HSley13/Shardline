@@ -1,12 +1,12 @@
 // Package dashboard serves the coordinator's web interface: one embedded
 // page, a JSON snapshot, a Server-Sent Events stream of snapshots, CSV
 // downloads and an allow-list of actions (fault injection, showcase
-// scenarios, mode switch, reset). Nothing else on the host is reachable
-// through it.
+// scenarios, mode switch, reset). Everything except the page itself, sign-in
+// and a health check requires a signed-in user. Nothing else on the host is
+// reachable through it.
 package dashboard
 
 import (
-	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/HSley13/shardline/internal/auth"
 	"github.com/HSley13/shardline/internal/eventlog"
 	"github.com/HSley13/shardline/internal/pb"
 	"github.com/HSley13/shardline/internal/showcase"
@@ -57,9 +58,9 @@ type Source interface {
 }
 
 type Options struct {
-	// AdminToken, when set, is required by every POST action; the page then
-	// asks for it before its buttons work.
-	AdminToken string
+	// Auth holds the user accounts; every data and action endpoint requires
+	// a signed-in user.
+	Auth *auth.Service
 	// Showcase runs the scripted scenarios; nil hides them.
 	Showcase *showcase.Runner
 }
@@ -78,7 +79,7 @@ type snapshot struct {
 	Events   []eventlog.Event  `json:"events"`
 	Jobs     []eventlog.Job    `json:"jobs"`
 	History  []eventlog.Sample `json:"history"`
-	Control  string            `json:"control"` // "open" or "token"
+	User     string            `json:"user"` // the signed-in user
 	Showcase *showcaseView     `json:"showcase,omitempty"`
 }
 
@@ -95,19 +96,27 @@ func Handler(src Source, opts Options) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(page)
 	})
-	mux.HandleFunc("GET /api/state", h.state)
-	mux.HandleFunc("GET /events", h.stream)
-	mux.HandleFunc("GET /api/download/{file}", h.download)
-	mux.HandleFunc("POST /api/control", h.control)
-	mux.HandleFunc("POST /api/scenario", h.scenario)
-	mux.HandleFunc("POST /api/scenario/stop", h.scenarioStop)
-	mux.HandleFunc("POST /api/mode", h.mode)
-	mux.HandleFunc("POST /api/reset", h.reset)
-	mux.HandleFunc("POST /api/cluster", h.cluster)
+	// Public: the page, account endpoints and a health check.
+	mux.HandleFunc("GET /healthz", h.healthz)
+	mux.HandleFunc("GET /api/me", h.me)
+	mux.HandleFunc("POST /api/register", h.register)
+	mux.HandleFunc("POST /api/login", h.login)
+	mux.HandleFunc("POST /api/logout", h.logout)
+	// Everything else needs a signed-in user.
+	mux.HandleFunc("POST /api/account/delete", h.requireUser(h.deleteAccount))
+	mux.HandleFunc("GET /api/state", h.requireUser(h.state))
+	mux.HandleFunc("GET /events", h.requireUser(h.stream))
+	mux.HandleFunc("GET /api/download/{file}", h.requireUser(h.download))
+	mux.HandleFunc("POST /api/control", h.requireUser(h.control))
+	mux.HandleFunc("POST /api/scenario", h.requireUser(h.scenario))
+	mux.HandleFunc("POST /api/scenario/stop", h.requireUser(h.scenarioStop))
+	mux.HandleFunc("POST /api/mode", h.requireUser(h.mode))
+	mux.HandleFunc("POST /api/reset", h.requireUser(h.reset))
+	mux.HandleFunc("POST /api/cluster", h.requireUser(h.cluster))
 	return mux
 }
 
-func (h *handler) snapshot() ([]byte, error) {
+func (h *handler) snapshot(user string) ([]byte, error) {
 	st, err := jsonOpts.Marshal(h.src.State())
 	if err != nil {
 		return nil, err
@@ -118,10 +127,7 @@ func (h *handler) snapshot() ([]byte, error) {
 		Events:  nonNil(h.src.Events(snapshotEvents)),
 		Jobs:    nonNil(h.src.Jobs(snapshotJobs)),
 		History: nonNil(h.src.History()),
-		Control: "open",
-	}
-	if h.opts.AdminToken != "" {
-		s.Control = "token"
+		User:    user,
 	}
 	if sc := h.opts.Showcase; sc != nil {
 		s.Showcase = &showcaseView{Catalog: sc.Catalog(), Status: sc.Status(), Last: sc.Last()}
@@ -130,7 +136,7 @@ func (h *handler) snapshot() ([]byte, error) {
 }
 
 func (h *handler) state(w http.ResponseWriter, r *http.Request) {
-	b, err := h.snapshot()
+	b, err := h.snapshot(userFrom(r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -153,7 +159,7 @@ func (h *handler) stream(w http.ResponseWriter, r *http.Request) {
 	defer t.Stop()
 	for {
 		h.src.Touch()
-		b, err := h.snapshot()
+		b, err := h.snapshot(userFrom(r))
 		if err != nil {
 			return
 		}
@@ -186,23 +192,10 @@ func (h *handler) download(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
-// action decodes a JSON action body into v and checks its admin token. It
-// writes the error response itself and reports whether to proceed.
-func (h *handler) action(w http.ResponseWriter, r *http.Request, v any, token func() string) bool {
-	// Requiring a JSON body means a cross-site form post cannot trigger it.
-	if r.Header.Get("Content-Type") != "application/json" {
-		http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
-		return false
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(v); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
-		return false
-	}
-	if h.opts.AdminToken != "" && subtle.ConstantTimeCompare([]byte(h.opts.AdminToken), []byte(token())) != 1 {
-		http.Error(w, "invalid admin token", http.StatusForbidden)
-		return false
-	}
-	return true
+// action decodes a JSON action body into v, writing the error response
+// itself; it reports whether to proceed. The caller is already signed in.
+func (h *handler) action(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeJSON(w, r, v)
 }
 
 func (h *handler) control(w http.ResponseWriter, r *http.Request) {
@@ -210,9 +203,8 @@ func (h *handler) control(w http.ResponseWriter, r *http.Request) {
 		Worker string  `json:"worker"`
 		Action string  `json:"action"`
 		Factor float64 `json:"factor"`
-		Token  string  `json:"token"`
 	}
-	if !h.action(w, r, &req, func() string { return req.Token }) {
+	if !h.action(w, r, &req) {
 		return
 	}
 	action, ok := pb.WorkerControl_Action_value[req.Action]
@@ -238,10 +230,9 @@ func (h *handler) control(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) scenario(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name  string `json:"name"`
-		Token string `json:"token"`
+		Name string `json:"name"`
 	}
-	if !h.action(w, r, &req, func() string { return req.Token }) {
+	if !h.action(w, r, &req) {
 		return
 	}
 	if h.opts.Showcase == nil {
@@ -260,9 +251,8 @@ func (h *handler) scenario(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) scenarioStop(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Token string `json:"token"`
 	}
-	if !h.action(w, r, &req, func() string { return req.Token }) {
+	if !h.action(w, r, &req) {
 		return
 	}
 	if h.opts.Showcase != nil {
@@ -273,10 +263,9 @@ func (h *handler) scenarioStop(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) mode(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Adaptive bool   `json:"adaptive"`
-		Token    string `json:"token"`
+		Adaptive bool `json:"adaptive"`
 	}
-	if !h.action(w, r, &req, func() string { return req.Token }) {
+	if !h.action(w, r, &req) {
 		return
 	}
 	if h.busy(w) {
@@ -288,9 +277,8 @@ func (h *handler) mode(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) reset(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Token string `json:"token"`
 	}
-	if !h.action(w, r, &req, func() string { return req.Token }) {
+	if !h.action(w, r, &req) {
 		return
 	}
 	if h.busy(w) {
@@ -304,9 +292,8 @@ func (h *handler) reset(w http.ResponseWriter, r *http.Request) {
 func (h *handler) cluster(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Action string `json:"action"` // "start" or "standby"
-		Token  string `json:"token"`
 	}
-	if !h.action(w, r, &req, func() string { return req.Token }) {
+	if !h.action(w, r, &req) {
 		return
 	}
 	switch req.Action {

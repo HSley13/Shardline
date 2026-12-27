@@ -31,6 +31,10 @@ type Coordinator struct {
 	// IdleStandby returns a running cluster to standby once nobody has viewed
 	// the dashboard for this long (0 = never).
 	IdleStandby time.Duration
+	// UsersFile stores the dashboard's accounts; InviteCode, when set, is
+	// required to register one.
+	UsersFile  string
+	InviteCode string
 }
 
 type Worker struct {
@@ -78,12 +82,16 @@ func ParseCoordinator(args []string, out io.Writer) (Coordinator, error) {
 	results := fs.String("results", "RESULTS_DIR", defaultResultsDir(), "directory for CSV metrics")
 	standby := fs.Bool("standby", "START_STANDBY", false, "start in standby: no jobs run until Start is pressed")
 	idle := fs.Duration("idle-standby", "IDLE_STANDBY", 0, "go back to standby after this long without dashboard viewers (0 = never)")
+	users := fs.String("users", "USERS_FILE", "data/users.json", "file that stores the dashboard's user accounts")
+	invite := fs.String("invite-code", "INVITE_CODE", "", "code required to create a dashboard account (empty = open registration)")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
 	c = Coordinator{
 		Standby:        *standby,
 		IdleStandby:    *idle,
+		UsersFile:      *users,
+		InviteCode:     *invite,
 		ListenAddr:     *listen,
 		DashboardAddr:  *dash,
 		JoinToken:      *join,

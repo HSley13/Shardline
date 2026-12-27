@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/HSley13/shardline/internal/auth"
 	"github.com/HSley13/shardline/internal/eventlog"
 	"github.com/HSley13/shardline/internal/pb"
 )
@@ -29,15 +31,8 @@ type fakeSource struct {
 	touches   int
 }
 
-func (f *fakeSource) SetAdaptive(on bool) { f.adaptive = on }
-func (f *fakeSource) Start() error        { f.lifecycle = append(f.lifecycle, "start"); return nil }
-func (f *fakeSource) Standby(string)      { f.lifecycle = append(f.lifecycle, "standby") }
-func (f *fakeSource) Touch()              { f.touches++ }
-func (f *fakeSource) Reset()              { f.resets++ }
-func (f *fakeSource) ResultsDir() string  { return f.dir }
-
 func (f *fakeSource) State() *pb.ClusterState {
-	return &pb.ClusterState{PlanEpoch: 3, Adaptive: true, Workers: []*pb.WorkerInfo{{WorkerId: 1, Name: "fast", AssignedRatio: 1}}}
+	return &pb.ClusterState{PlanEpoch: 3, Adaptive: true, JobsCompleted: 7, Workers: []*pb.WorkerInfo{{WorkerId: 1, Name: "fast", AssignedRatio: 1}}}
 }
 func (f *fakeSource) Events(int) []eventlog.Event {
 	return []eventlog.Event{{Type: eventlog.Reshard, Epoch: 3, Details: "reason=DRIFT"}}
@@ -53,49 +48,170 @@ func (f *fakeSource) ControlWorker(name string, ctl *pb.WorkerControl) error {
 	f.sent = append(f.sent, ctl.Action.String())
 	return nil
 }
+func (f *fakeSource) SetAdaptive(on bool) { f.adaptive = on }
+func (f *fakeSource) Reset()              { f.resets++ }
+func (f *fakeSource) ResultsDir() string  { return f.dir }
+func (f *fakeSource) Start() error        { f.lifecycle = append(f.lifecycle, "start"); return nil }
+func (f *fakeSource) Standby(string)      { f.lifecycle = append(f.lifecycle, "standby") }
+func (f *fakeSource) Touch()              { f.touches++ }
 
-func TestPageAndState(t *testing.T) {
-	srv := httptest.NewServer(Handler(&fakeSource{}, Options{}))
-	defer srv.Close()
+type env struct {
+	t   *testing.T
+	srv *httptest.Server
+	src *fakeSource
+}
 
-	res, err := http.Get(srv.URL + "/")
+func newEnv(t *testing.T, invite string) *env {
+	t.Helper()
+	users, err := auth.New(auth.Config{Path: filepath.Join(t.TempDir(), "users.json"), InviteCode: invite, Iterations: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := &fakeSource{dir: t.TempDir()}
+	srv := httptest.NewServer(Handler(src, Options{Auth: users}))
+	t.Cleanup(srv.Close)
+	return &env{t: t, srv: srv, src: src}
+}
+
+// client returns an HTTP client with its own cookie jar (a browser).
+func (e *env) client() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar}
+}
+
+func (e *env) post(c *http.Client, path, body string) (int, string) {
+	e.t.Helper()
+	res, err := c.Post(e.srv.URL+path, "application/json", strings.NewReader(body))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+
+func (e *env) get(c *http.Client, path string) (int, string) {
+	e.t.Helper()
+	res, err := c.Get(e.srv.URL + path)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+
+// signedIn registers a fresh user and returns its browser.
+func (e *env) signedIn() *http.Client {
+	e.t.Helper()
+	c := e.client()
+	if code, body := e.post(c, "/api/register", `{"username":"prof","password":"correct horse","consent":true}`); code != 200 {
+		e.t.Fatalf("register: %d %s", code, body)
+	}
+	return c
+}
+
+func TestPublicAndProtectedRoutes(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if code, _ := e.get(c, "/"); code != 200 {
+		t.Fatalf("GET / = %d", code)
+	}
+	code, body := e.get(c, "/healthz")
+	if code != 200 || !strings.Contains(body, `"jobsCompleted":7`) {
+		t.Fatalf("healthz = %d %s", code, body)
+	}
+	for _, p := range []string{"/api/state", "/events", "/api/download/events.csv"} {
+		if code, _ := e.get(c, p); code != http.StatusUnauthorized {
+			t.Errorf("GET %s without signing in = %d, want 401", p, code)
+		}
+	}
+	for _, p := range []string{"/api/control", "/api/scenario", "/api/mode", "/api/reset", "/api/cluster", "/api/account/delete"} {
+		if code, _ := e.post(c, p, `{}`); code != http.StatusUnauthorized {
+			t.Errorf("POST %s without signing in = %d, want 401", p, code)
+		}
+	}
+	if len(e.src.sent)+e.src.resets+len(e.src.lifecycle) != 0 {
+		t.Fatal("no action may reach the cluster without a signed-in user")
+	}
+}
+
+func TestAccountLifecycle(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.client()
+	if code, body := e.get(c, "/api/me"); code != http.StatusUnauthorized || !strings.Contains(body, `"inviteRequired":false`) {
+		t.Fatalf("me before sign-in = %d %s", code, body)
+	}
+	if code, _ := e.post(c, "/api/register", `{"username":"prof","password":"correct horse","consent":false}`); code != http.StatusBadRequest {
+		t.Fatalf("register without consent = %d, want 400", code)
+	}
+	c = e.signedIn()
+	if code, body := e.get(c, "/api/me"); code != 200 || !strings.Contains(body, `"user":"prof"`) {
+		t.Fatalf("me after register = %d %s", code, body)
+	}
+	if code, body := e.get(c, "/api/state"); code != 200 || !strings.Contains(body, `"user":"prof"`) {
+		t.Fatalf("state when signed in = %d %s", code, body)
+	}
+	e.post(c, "/api/logout", `{}`)
+	if code, _ := e.get(c, "/api/state"); code != http.StatusUnauthorized {
+		t.Fatal("state after logout should need a sign-in again")
+	}
+	if code, _ := e.post(c, "/api/login", `{"username":"prof","password":"wrong"}`); code != http.StatusUnauthorized {
+		t.Fatalf("login with a wrong password = %d", code)
+	}
+	if code, _ := e.post(c, "/api/login", `{"username":"PROF","password":"correct horse"}`); code != 200 {
+		t.Fatalf("login = %d", code)
+	}
+	if code, _ := e.post(c, "/api/account/delete", `{"password":"nope"}`); code != http.StatusForbidden {
+		t.Fatal("deleting needs the right password")
+	}
+	if code, _ := e.post(c, "/api/account/delete", `{"password":"correct horse"}`); code != http.StatusNoContent {
+		t.Fatal("delete account failed")
+	}
+	if code, _ := e.post(e.client(), "/api/login", `{"username":"prof","password":"correct horse"}`); code != http.StatusUnauthorized {
+		t.Fatal("a deleted account cannot sign in")
+	}
+}
+
+func TestInviteCode(t *testing.T) {
+	e := newEnv(t, "letmein")
+	c := e.client()
+	if _, body := e.get(c, "/api/me"); !strings.Contains(body, `"inviteRequired":true`) {
+		t.Fatalf("me should announce the invite requirement: %s", body)
+	}
+	if code, _ := e.post(c, "/api/register", `{"username":"prof","password":"correct horse","consent":true,"invite":"nope"}`); code != http.StatusForbidden {
+		t.Fatalf("wrong invite = %d, want 403", code)
+	}
+	if code, _ := e.post(c, "/api/register", `{"username":"prof","password":"correct horse","consent":true,"invite":"letmein"}`); code != 200 {
+		t.Fatalf("right invite = %d", code)
+	}
+}
+
+func TestSessionCookieFlags(t *testing.T) {
+	e := newEnv(t, "")
+	req, _ := http.NewRequest("POST", e.srv.URL+"/api/register", strings.NewReader(`{"username":"prof","password":"correct horse","consent":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-Proto", "https") // as behind the Cloudflare tunnel
+	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
-		t.Fatalf("GET / = %d %s", res.StatusCode, res.Header.Get("Content-Type"))
-	}
-
-	res, err = http.Get(srv.URL + "/api/state")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	var s struct {
-		State struct {
-			PlanEpoch string `json:"planEpoch"`
-			Workers   []struct{ Name string }
+	cookie := res.Header.Get("Set-Cookie")
+	for _, flag := range []string{"HttpOnly", "Secure", "SameSite=Strict"} {
+		if !strings.Contains(cookie, flag) {
+			t.Errorf("session cookie lacks %s: %s", flag, cookie)
 		}
-		Events  []eventlog.Event
-		Jobs    []eventlog.Job
-		Control string
-	}
-	if err := json.NewDecoder(res.Body).Decode(&s); err != nil {
-		t.Fatal(err)
-	}
-	if s.State.PlanEpoch != "3" || len(s.State.Workers) != 1 || len(s.Events) != 1 || s.Jobs == nil || s.Control != "open" {
-		t.Fatalf("snapshot = %+v", s)
 	}
 }
 
 func TestEventStreamSendsSnapshots(t *testing.T) {
-	srv := httptest.NewServer(Handler(&fakeSource{}, Options{}))
-	defer srv.Close()
+	e := newEnv(t, "")
+	c := e.signedIn()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/events", nil)
-	res, err := http.DefaultClient.Do(req)
+	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/events", nil)
+	res, err := c.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,127 +224,88 @@ func TestEventStreamSendsSnapshots(t *testing.T) {
 	got := 0
 	for sc.Scan() && got < 2 {
 		if line := sc.Text(); strings.HasPrefix(line, "data: {") {
+			var s struct {
+				User  string
+				State struct{ PlanEpoch string }
+			}
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &s); err != nil || s.User != "prof" || s.State.PlanEpoch != "3" {
+				t.Fatalf("snapshot = %+v (%v)", s, err)
+			}
 			got++
 		}
 	}
 	if got < 2 {
 		t.Fatalf("received %d snapshots, want 2", got)
 	}
+	if e.src.touches == 0 {
+		t.Fatal("a viewer on the stream should count as watching")
+	}
 }
 
-func post(t *testing.T, url, contentType, body string) int {
-	t.Helper()
-	res, err := http.Post(url+"/api/control", contentType, strings.NewReader(body))
+func TestControl(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.signedIn()
+	cases := []struct {
+		name, body string
+		want       int
+	}{
+		{"unknown action", `{"worker":"fast","action":"EXPLODE"}`, http.StatusBadRequest},
+		{"slow without factor", `{"worker":"fast","action":"SLOW"}`, http.StatusBadRequest},
+		{"unknown worker", `{"worker":"ghost","action":"HEAL"}`, http.StatusNotFound},
+		{"ok", `{"worker":"fast","action":"SLOW","factor":3}`, http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		if code, _ := e.post(c, "/api/control", tc.body); code != tc.want {
+			t.Errorf("%s: status %d, want %d", tc.name, code, tc.want)
+		}
+	}
+	res, err := c.Post(e.srv.URL+"/api/control", "application/x-www-form-urlencoded", strings.NewReader("worker=fast"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	return res.StatusCode
-}
-
-func TestControl(t *testing.T) {
-	src := &fakeSource{}
-	srv := httptest.NewServer(Handler(src, Options{AdminToken: "secret"}))
-	defer srv.Close()
-	const j = "application/json"
-	cases := []struct {
-		name, ct, body string
-		want           int
-	}{
-		{"wrong token", j, `{"worker":"fast","action":"HEAL","token":"nope"}`, http.StatusForbidden},
-		{"form post refused", "application/x-www-form-urlencoded", `worker=fast`, http.StatusUnsupportedMediaType},
-		{"unknown action", j, `{"worker":"fast","action":"EXPLODE","token":"secret"}`, http.StatusBadRequest},
-		{"slow without factor", j, `{"worker":"fast","action":"SLOW","token":"secret"}`, http.StatusBadRequest},
-		{"unknown worker", j, `{"worker":"ghost","action":"HEAL","token":"secret"}`, http.StatusNotFound},
-		{"ok", j, `{"worker":"fast","action":"SLOW","factor":3,"token":"secret"}`, http.StatusNoContent},
+	if res.StatusCode != http.StatusUnsupportedMediaType {
+		t.Errorf("form post: %d, want 415", res.StatusCode)
 	}
-	for _, c := range cases {
-		if got := post(t, srv.URL, c.ct, c.body); got != c.want {
-			t.Errorf("%s: status %d, want %d", c.name, got, c.want)
-		}
-	}
-	if len(src.sent) != 1 || src.sent[0] != "SLOW" {
-		t.Fatalf("actions reaching the source: %v", src.sent)
+	if len(e.src.sent) != 1 || e.src.sent[0] != "SLOW" {
+		t.Fatalf("actions reaching the source: %v", e.src.sent)
 	}
 }
 
-func TestModeResetAndScenarioRequireToken(t *testing.T) {
-	src := &fakeSource{}
-	srv := httptest.NewServer(Handler(src, Options{AdminToken: "secret"}))
-	defer srv.Close()
-	call := func(path, body string) int {
-		res, err := http.Post(srv.URL+path, "application/json", strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
-		return res.StatusCode
+func TestModeResetLifecycle(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.signedIn()
+	if code, _ := e.post(c, "/api/mode", `{"adaptive":true}`); code != http.StatusNoContent || !e.src.adaptive {
+		t.Fatalf("mode: %d", code)
 	}
-	if got := call("/api/mode", `{"adaptive":true,"token":"nope"}`); got != http.StatusForbidden || src.adaptive {
-		t.Fatalf("mode with a wrong token: %d", got)
+	if code, _ := e.post(c, "/api/reset", `{}`); code != http.StatusNoContent || e.src.resets != 1 {
+		t.Fatalf("reset: %d", code)
 	}
-	if got := call("/api/mode", `{"adaptive":true,"token":"secret"}`); got != http.StatusNoContent || !src.adaptive {
-		t.Fatalf("mode: %d adaptive=%v", got, src.adaptive)
+	e.post(c, "/api/cluster", `{"action":"start"}`)
+	e.post(c, "/api/cluster", `{"action":"standby"}`)
+	if code, _ := e.post(c, "/api/cluster", `{"action":"explode"}`); code != http.StatusBadRequest {
+		t.Fatalf("unknown lifecycle action: %d", code)
 	}
-	if got := call("/api/reset", `{"token":"secret"}`); got != http.StatusNoContent || src.resets != 1 {
-		t.Fatalf("reset: %d resets=%d", got, src.resets)
+	if strings.Join(e.src.lifecycle, ",") != "start,standby" {
+		t.Fatalf("lifecycle calls: %v", e.src.lifecycle)
 	}
 	// Without a showcase runner, scenarios are simply not there.
-	if got := call("/api/scenario", `{"name":"tour","token":"secret"}`); got != http.StatusNotFound {
-		t.Fatalf("scenario without a runner: %d", got)
+	if code, _ := e.post(c, "/api/scenario", `{"name":"tour"}`); code != http.StatusNotFound {
+		t.Fatalf("scenario without a runner: %d", code)
 	}
 }
 
 func TestDownloadsOnlyServeKnownFiles(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "events.csv"), []byte("t_ms,type\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "secret.txt"), []byte("nope"), 0o644)
-	srv := httptest.NewServer(Handler(&fakeSource{dir: dir}, Options{}))
-	defer srv.Close()
-	get := func(path string) (int, string) {
-		res, err := http.Get(srv.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		b, _ := io.ReadAll(res.Body)
-		return res.StatusCode, string(b)
-	}
-	if code, body := get("/api/download/events.csv"); code != 200 || !strings.HasPrefix(body, "t_ms") {
+	e := newEnv(t, "")
+	os.WriteFile(filepath.Join(e.src.dir, "events.csv"), []byte("t_ms,type\n"), 0o644)
+	os.WriteFile(filepath.Join(e.src.dir, "secret.txt"), []byte("nope"), 0o644)
+	c := e.signedIn()
+	if code, body := e.get(c, "/api/download/events.csv"); code != 200 || !strings.HasPrefix(body, "t_ms") {
 		t.Fatalf("events.csv: %d %q", code, body)
 	}
 	for _, p := range []string{"/api/download/secret.txt", "/api/download/..%2fsecret.txt", "/api/download/throughput.csv"} {
-		if code, _ := get(p); code != http.StatusNotFound {
+		if code, _ := e.get(c, p); code != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", p, code)
 		}
-	}
-}
-
-func TestClusterLifecycleEndpoint(t *testing.T) {
-	src := &fakeSource{}
-	srv := httptest.NewServer(Handler(src, Options{AdminToken: "secret"}))
-	defer srv.Close()
-	call := func(body string) int {
-		res, err := http.Post(srv.URL+"/api/cluster", "application/json", strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
-		return res.StatusCode
-	}
-	if got := call(`{"action":"start","token":"nope"}`); got != http.StatusForbidden {
-		t.Fatalf("start with a wrong token: %d", got)
-	}
-	if got := call(`{"action":"start","token":"secret"}`); got != http.StatusNoContent {
-		t.Fatalf("start: %d", got)
-	}
-	if got := call(`{"action":"standby","token":"secret"}`); got != http.StatusNoContent {
-		t.Fatalf("standby: %d", got)
-	}
-	if got := call(`{"action":"explode","token":"secret"}`); got != http.StatusBadRequest {
-		t.Fatalf("unknown action: %d", got)
-	}
-	if strings.Join(src.lifecycle, ",") != "start,standby" {
-		t.Fatalf("lifecycle calls: %v", src.lifecycle)
 	}
 }

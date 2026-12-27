@@ -66,7 +66,7 @@ func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) erro
 		runner := showcase.New(c)
 		c.SetBeforeLifecycle(runner.Stop)
 		defer runner.Stop()
-		hs = &http.Server{Handler: dashboard.Handler(c, dashboard.Options{AdminToken: c.cfg.AdminToken, Showcase: runner}), ReadHeaderTimeout: 5 * time.Second}
+		hs = &http.Server{Handler: dashboard.Handler(c, dashboard.Options{Auth: c.auth, Showcase: runner}), ReadHeaderTimeout: 5 * time.Second}
 		go func() {
 			if err := hs.Serve(httpLis); !errors.Is(err, http.ErrServerClosed) {
 				errc <- err
