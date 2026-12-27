@@ -31,7 +31,7 @@ const (
 //
 // The coordinator is the only process that listens. Workers dial out and keep
 // one Connect stream open, so hosts behind NAT (a home Pi, campus-only servers,
-// a grader's laptop) can all take part.
+// a visitor's laptop) can all take part.
 type CoordinatorClient interface {
 	// Opened by every worker. Up: Hello, Heartbeat, ChunkResult.
 	// Down: Welcome, Chunk, WorkerControl.
@@ -99,7 +99,7 @@ func (c *coordinatorClient) Control(ctx context.Context, in *ControlRequest, opt
 //
 // The coordinator is the only process that listens. Workers dial out and keep
 // one Connect stream open, so hosts behind NAT (a home Pi, campus-only servers,
-// a grader's laptop) can all take part.
+// a visitor's laptop) can all take part.
 type CoordinatorServer interface {
 	// Opened by every worker. Up: Hello, Heartbeat, ChunkResult.
 	// Down: Welcome, Chunk, WorkerControl.

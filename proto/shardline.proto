@@ -6,7 +6,7 @@ option go_package = "github.com/HSley13/shardline/internal/pb";
 
 // The coordinator is the only process that listens. Workers dial out and keep
 // one Connect stream open, so hosts behind NAT (a home Pi, campus-only servers,
-// a grader's laptop) can all take part.
+// a visitor's laptop) can all take part.
 service Coordinator {
   // Opened by every worker. Up: Hello, Heartbeat, ChunkResult.
   // Down: Welcome, Chunk, WorkerControl.

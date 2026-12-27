@@ -11,7 +11,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     -o /out/shardline ./cmd/shardline
 
 # Alpine rather than distroless so `docker exec ... stress-ng` works for the
-# realistic CPU-contention variant of the demo (README §9.2).
+# realistic CPU-contention variant of the demo (docker exec ... stress-ng).
 FROM alpine:3.22
 RUN apk add --no-cache stress-ng
 COPY --from=build /out/shardline /usr/local/bin/shardline

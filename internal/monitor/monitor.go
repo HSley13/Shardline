@@ -1,5 +1,5 @@
 // Package monitor decides when measured throughput has drifted far enough
-// from the assigned shard ratios to justify a re-shard (README §4.3).
+// from the assigned shard ratios to justify a re-shard.
 //
 // It is pure logic: the caller passes in the time and the measurements, which
 // keeps every rule testable with a fake clock.

@@ -263,8 +263,8 @@ func (c *Coordinator) liveLocked() []*worker {
 }
 
 // throughputLocked is a worker's measured throughput, or — before it has
-// enough samples — its declared speed scaled to the cluster's measured rate
-// (README §4.3). The second result reports whether the value was measured.
+// enough samples — its declared speed scaled to the cluster's measured rate.
+// The second result reports whether the value was measured.
 func (c *Coordinator) throughputLocked(w *worker) (float64, bool) {
 	if w.window.Len() >= c.minSamples {
 		return w.window.Mean(), true

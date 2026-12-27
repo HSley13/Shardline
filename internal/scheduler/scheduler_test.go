@@ -15,7 +15,7 @@ func sum(xs []int) int {
 }
 
 func TestSplitProportional(t *testing.T) {
-	// Speeds 100, 60, 15 → 57 %, 34 %, 9 % (README §4.1), no floor.
+	// Speeds 100, 60, 15 → 57 %, 34 %, 9 %, no floor.
 	got := Split(1000, []float64{100, 60, 15}, 0)
 	want := []int{571, 343, 86}
 	if !slices.Equal(got, want) {

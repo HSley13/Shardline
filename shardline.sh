@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shardline — one-command launcher for macOS and Linux (README §9).
+# Shardline — one-command launcher for macOS and Linux.
 #
 #   curl -fsSL https://raw.githubusercontent.com/HSley13/shardline/main/shardline.sh | sh
 #   ./shardline.sh [local|demo|live|join|stop] [--docker|--binary] [--offline]
@@ -15,7 +15,7 @@ IMAGE="ghcr.io/hsley13/shardline"
 PORT="${SHARDLINE_PORT:-8080}"
 GRPC_PORT="${SHARDLINE_GRPC_PORT:-50051}"
 HOME_DIR="${SHARDLINE_HOME:-$HOME/.shardline}"
-# The live cluster (README §10). Empty until it is deployed.
+# The live cluster. Empty until it is deployed.
 LIVE_URL="${SHARDLINE_LIVE_URL:-}"
 LIVE_GRPC="${SHARDLINE_LIVE_GRPC:-}"
 LIVE_TOKEN="${SHARDLINE_LIVE_TOKEN:-}"
@@ -254,7 +254,7 @@ run_join() {
   ensure_binary
   info "Joining the live cluster as worker '$(hostname)'. Watch: $LIVE_URL  (Ctrl-C to leave)"
   [ -z "$LIVE_URL" ] || open_url "$LIVE_URL"
-  exec "$BIN" worker --coordinator "$LIVE_GRPC" --token "$LIVE_TOKEN" --name "grader-$(hostname | cut -d. -f1)" --speed auto
+  exec "$BIN" worker --coordinator "$LIVE_GRPC" --token "$LIVE_TOKEN" --name "guest-$(hostname | cut -d. -f1)" --speed auto
 }
 
 run_stop() {
