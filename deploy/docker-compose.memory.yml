@@ -1,0 +1,10 @@
+# Memory caps, added by deploy.sh only when the host's kernel has the memory
+# cgroup (Raspberry Pi OS disables it by default; Docker would print a warning
+# and ignore the caps).
+services:
+  coordinator: { mem_limit: 128m }
+  worker-fast: { mem_limit: 64m }
+  worker-medium: { mem_limit: 64m }
+  worker-slow: { mem_limit: 64m }
+  worker-tiny: { mem_limit: 64m }
+  client: { mem_limit: 64m }

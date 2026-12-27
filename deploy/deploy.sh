@@ -71,12 +71,16 @@ cmd_up() {
   info "Building shardline $version for linux/${arch}…"
   (cd "$ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
     -ldflags "-s -w -X main.version=$version" -o "$stage/shardline" ./cmd/shardline)
-  cp "$HERE/Dockerfile" "$HERE/docker-compose.yml" "$HERE/docker-compose.limits.yml" "$stage/"
+  cp "$HERE/Dockerfile" "$HERE/docker-compose.yml" "$HERE/docker-compose.cpu.yml" "$HERE/docker-compose.memory.yml" "$stage/"
 
   info "Copying to $HOST:~/${REMOTE_DIR}…"
-  on_host "mkdir -p $REMOTE_DIR/results"
+  on_host "mkdir -p $REMOTE_DIR/results && rm -f $REMOTE_DIR/docker-compose.limits.yml"
+  # macOS tar (bsdtar) would add Apple extended attributes that GNU tar on
+  # the host warns about.
+  set -- -C "$stage" -cf - .
+  if tar --version 2>/dev/null | grep -q bsdtar; then set -- --no-mac-metadata --no-xattrs "$@"; fi
   # shellcheck disable=SC2086
-  tar -C "$stage" -cf - . | ssh $SSH_OPTS "$HOST" "tar -C $REMOTE_DIR -xf -"
+  COPYFILE_DISABLE=1 tar "$@" | ssh $SSH_OPTS "$HOST" "tar -C $REMOTE_DIR -xf -"
 
   # First deploy: generate the admin token. Later deploys keep .env as it is.
   if ! in_dir 'grep -q "^ADMIN_TOKEN=" .env 2>/dev/null'; then
@@ -84,13 +88,20 @@ cmd_up() {
     printf '%s' "$token" | set_env ADMIN_TOKEN -
     info "Generated an admin token for the fault buttons (see: deploy.sh $HOST token)"
   fi
-  # CPU caps only where Docker can enforce them.
-  if on_host 'docker info 2>&1' | grep -qi 'no cpu cfs'; then
+  # Caps only where the host can enforce them.
+  dinfo=$(on_host 'docker info 2>&1')
+  files=docker-compose.yml
+  if printf '%s' "$dinfo" | grep -qi 'no cpu cfs'; then
     info "Docker on $HOST cannot enforce CPU quotas; running without CPU caps"
-    set_env COMPOSE_FILE docker-compose.yml
   else
-    set_env COMPOSE_FILE docker-compose.yml:docker-compose.limits.yml
+    files=$files:docker-compose.cpu.yml
   fi
+  if printf '%s' "$dinfo" | grep -qi 'no memory limit'; then
+    info "The kernel on $HOST has no memory cgroup; running without memory caps"
+  else
+    files=$files:docker-compose.memory.yml
+  fi
+  set_env COMPOSE_FILE "$files"
 
   info "Building the image and starting the cluster…"
   in_dir 'docker compose build --quiet && docker compose up -d --remove-orphans'

@@ -1,0 +1,13 @@
+# CPU caps, added by deploy.sh only when the host's Docker supports CPU quotas
+# (Docker refuses to start capped containers otherwise). With the defaults the
+# whole cluster can never use more than about 3 cores.
+x-worker-cpu: &worker-cpu
+  cpus: "${WORKER_CPUS:-0.5}"
+
+services:
+  coordinator: { cpus: "0.5" }
+  worker-fast: *worker-cpu
+  worker-medium: *worker-cpu
+  worker-slow: *worker-cpu
+  worker-tiny: *worker-cpu
+  client: { cpus: "0.5" }
