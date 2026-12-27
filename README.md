@@ -97,34 +97,96 @@ Run with `--adaptive=false` to get a static scheduler on the same code, for comp
 
 ---
 
-## Command line
+## Commands
 
-Every role is a subcommand of the same executable:
+### Launch scripts (no installation needed)
 
-```bash
-shardline local                                  # a whole cluster on this machine
-shardline coordinator --listen 0.0.0.0:7474 --dashboard :7473
-shardline worker --coordinator <host>:7474 --name pi5 --speed auto
-shardline client --coordinator <host>:7474 --jobs 0
-shardline ctl slow medium 3                      # also: freeze | crash | heal <worker>, state
-```
+`shardline.sh` (macOS, Linux) and `shardline.ps1` (Windows) take the menu choice as an argument:
 
-**Several machines.** Run `coordinator` on one machine and `worker` on the others, pointing at it; only the coordinator's ports (7474, 7473) must be open. With `--speed auto`, a worker measures its own speed with a 2-second benchmark instead of using a configured number.
+| Command | What it does |
+|---------|--------------|
+| `./shardline.sh` | show the menu |
+| `./shardline.sh local` | start a cluster on this machine (coordinator, 4 workers, client) and open the dashboard |
+| `./shardline.sh demo` | like `local`, then play a narrated scenario in the terminal: slowdown → crash → rejoin → hang → recovery |
+| `./shardline.sh stop` | stop everything the script started |
+| `./shardline.sh live` / `join` | open, or join as a worker, a multi-machine cluster (when one is configured) |
+| `… --docker` / `--binary` | force containers, or the downloaded executable, instead of choosing automatically |
+| `… --offline` | use the executables in `dist/` (or the image tarball) instead of downloading |
 
-Run `shardline <command> -h` to list every flag. Each flag can also be set through an environment variable; the main ones:
+### The `shardline` executable
 
-| Variable                                                        | Default               | Meaning                                                                                       |
-| --------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------- |
-| `COORDINATOR_ADDR`                                              | `localhost:7474`     | where workers and clients connect                                                             |
-| `SPEED_SCORE`                                                   | `50`                  | a worker's emulated speed (1–100), or `auto`                                                  |
-| `ADAPTIVE`                                                      | `true`                | `false` turns re-balancing off                                                                |
-| `DRIFT_THRESHOLD`                                               | `0.20`                | relative drift that counts as drifting                                                        |
-| `CHECK_INTERVAL_S` / `HYSTERESIS_CHECKS` / `RESHARD_COOLDOWN_S` | `5` / `2` / `10`      | how often to check, how many drifting checks in a row, minimum time between re-balances       |
-| `HEARTBEAT_INTERVAL_MS` / `SUSPECT_AFTER` / `DEAD_AFTER`        | `2000` / `3` / `5`    | failure detection                                                                             |
-| `JOIN_TOKEN` / `ADMIN_TOKEN`                                    | empty (open)          | required to join as a worker / to use the fault buttons                                       |
+Every role is a subcommand of one executable (`bin/shardline` after `make`):
+
+| Command | What it does |
+|---------|--------------|
+| `shardline local` | a whole cluster on this machine, as separate processes; dashboard at http://localhost:7473 |
+| `shardline coordinator` | run the coordinator and the dashboard (`--listen :7474 --dashboard :7473`) |
+| `shardline worker --coordinator <host>:7474 --name <name> --speed <1-100 or auto>` | run a worker; `auto` measures the machine's real speed |
+| `shardline client --coordinator <host>:7474 --jobs 0` | submit jobs continuously (or `--jobs N`) and verify every result |
+| `shardline ctl state` | print the cluster: mode, epoch, jobs, and each worker's state, share and throughput |
+| `shardline ctl slow <worker> 3` | make a worker 3× slower |
+| `shardline ctl freeze <worker>` | make a worker hang: connection open, no heartbeats |
+| `shardline ctl crash <worker>` | make a worker process exit |
+| `shardline ctl heal <worker>` | undo slow and freeze |
+| `shardline ctl start` / `standby` | begin a fresh run (epoch 0, new results) / pause jobs until the next start |
+| `shardline version` | print the version |
+
+`ctl` talks to `localhost:7474` by default (`--coordinator` to change). When the coordinator has an admin token, pass it with `--admin-token` or `ADMIN_TOKEN`. Run `shardline <command> -h` to list every flag.
+
+**Several machines.** Run `coordinator` on one machine and `worker` on the others, pointing at it. Only the coordinator's ports (7474, 7473) need to be reachable; workers open no ports.
+
+### Building (`make`)
+
+| Command | What it does |
+|---------|--------------|
+| `make` | build `bin/shardline` |
+| `make test` | run every test with the race detector |
+| `make run` | build and start a local cluster |
+| `make dist` | cross-compile for macOS, Linux and Windows (amd64 and arm64) into `dist/`, with checksums |
+| `make proto` | regenerate the gRPC code after editing `proto/shardline.proto` (needs `protoc`) |
+| `make docker` / `make image-tar` | build the Docker image / save offline image tarballs |
+
+### Deploying (`deploy/deploy.sh`)
+
+`deploy/deploy.sh <user@host> <command>`, run from your machine:
+
+| Command | What it does |
+|---------|--------------|
+| `up` | build for the host's CPU, copy, and start (or update) the cluster |
+| `status` | show the containers and the cluster state |
+| `open` | forward the host's dashboard to http://localhost:7473 on this machine over SSH |
+| `token` | print the admin token that the dashboard's buttons ask for |
+| `start` / `standby` | begin a fresh run now / pause until someone presses Start |
+| `tunnel` | store a Cloudflare tunnel token and run `cloudflared` with the cluster |
+| `logs` | follow the logs |
+| `restart` / `down` | restart every container / stop the cluster (results are kept) |
+
+### Docker Compose
+
+| Command | What it does |
+|---------|--------------|
+| `docker compose up -d` / `down` | start / stop the coordinator, 4 workers and a client in containers |
+| `docker exec shardline-worker-medium-1 stress-ng --cpu 4 -t 60` | slow a worker with real CPU contention |
+| `docker kill shardline-worker-slow-1` / `docker start …` | crash a worker / bring it back |
+| `docker pause shardline-worker-tiny-1` / `unpause` | hang a worker / resume it |
+
+### Settings
+
+Each flag can also be set through an environment variable; the main ones:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `COORDINATOR_ADDR` | `localhost:7474` | where workers and clients connect |
+| `SPEED_SCORE` | `50` | a worker's emulated speed (1–100), or `auto` |
+| `WORKER_HOST` | the machine's hostname | host name a worker shows on the dashboard |
+| `ADAPTIVE` | `true` | `false` turns re-balancing off |
+| `DRIFT_THRESHOLD` | `0.20` | relative drift that counts as drifting |
+| `CHECK_INTERVAL_S` / `HYSTERESIS_CHECKS` / `RESHARD_COOLDOWN_S` | `5` / `2` / `10` | how often to check, how many drifting checks in a row, minimum time between re-balances |
+| `HEARTBEAT_INTERVAL_MS` / `SUSPECT_AFTER` / `DEAD_AFTER` | `2000` / `3` / `5` | failure detection |
+| `JOIN_TOKEN` / `ADMIN_TOKEN` | empty (open) | required to join as a worker / for every dashboard and `ctl` action |
 | `START_STANDBY` / `IDLE_STANDBY` | `false` / `0` (off) | start waiting for a Start; return to standby after this long without dashboard viewers |
-| `CRASH_RESTART_DELAY`                                           | `0` (off)             | after a crash, how long a worker waits before rejoining when it is restarted at once (Docker) |
-| `RESULTS_DIR`                                                   | `results/<timestamp>` | where the CSV metrics go                                                                      |
+| `CRASH_RESTART_DELAY` | `0` (off) | after a crash, how long a worker waits before rejoining when it is restarted at once (Docker) |
+| `RESULTS_DIR` | `results/<timestamp>` | where the CSV metrics go |
 
 The launch scripts also read `SHARDLINE_PORT` (dashboard port, default 7473) and `SHARDLINE_GRPC_PORT` (default 7474).
 
@@ -145,12 +207,7 @@ Every run writes CSV files to its results directory: `shardline-results/` next t
 
 ## Docker
 
-```bash
-docker compose up -d       # coordinator, 4 workers, client
-docker compose down
-```
-
-Inside Docker, the realistic way to slow a worker is real CPU contention: `docker exec shardline-worker-medium-1 stress-ng --cpu 4 -t 60`. To simulate a crash, use `docker kill shardline-worker-slow-1`; for a hang, use `docker pause shardline-worker-tiny-1`. The image is published for amd64 and arm64 as `ghcr.io/hsley13/shardline`.
+`docker compose up -d` runs every node in its own container (see [Docker Compose](#docker-compose) above). The image is published for amd64 and arm64 as `ghcr.io/hsley13/shardline`.
 
 ---
 
@@ -159,13 +216,11 @@ Inside Docker, the realistic way to slow a worker is real CPU contention: `docke
 `deploy/deploy.sh` runs the Docker cluster on any 64-bit Linux host you can SSH into, and keeps it running: containers restart on failure and after a reboot. The host needs Docker (with the compose plugin) usable without `sudo`. Your machine needs Go, because the script compiles the binary for the host's CPU and copies it over, so the host never needs a Go toolchain.
 
 ```bash
-deploy/deploy.sh pi@raspberrypi.local up       # build, copy, start (run again to update)
-deploy/deploy.sh pi@raspberrypi.local status   # containers and cluster state
-deploy/deploy.sh pi@raspberrypi.local open     # view the dashboard at http://localhost:7473 via SSH
-deploy/deploy.sh pi@raspberrypi.local token    # admin token for the dashboard's fault buttons
-deploy/deploy.sh pi@raspberrypi.local standby  # pause until someone presses Start
-deploy/deploy.sh pi@raspberrypi.local down     # stop (results are kept on the host)
+deploy/deploy.sh pi@raspberrypi.local up       # first deploy, and every update
+deploy/deploy.sh pi@raspberrypi.local open     # view it at http://localhost:7473
 ```
+
+The other `deploy.sh` commands are listed under [Commands](#deploying-deploydeploysh).
 
 **Standby and fresh runs.** A deployed cluster boots into **standby**: the dashboard is up and the workers are connected, but no jobs run. A visitor with the admin token presses **Start a fresh run**. The plan epoch begins at 0, the workers join one by one, and charts, metrics and CSV files start empty, in a new results folder. **Restart fresh** and **Standby** are on the dashboard too. After 15 minutes with nobody viewing the dashboard (`IDLE_STANDBY`), the cluster returns to standby by itself, so the next visitor again finds it fresh. Outside the dashboard, `shardline ctl start` and `shardline ctl standby` do the same.
 
@@ -179,16 +234,7 @@ deploy/deploy.sh pi@raspberrypi.local down     # stop (results are kept on the h
 
 ## Building from source
 
-Requires Go (the version listed in `go.mod`).
-
-```bash
-make            # build bin/shardline
-make test       # all tests, with the race detector
-make run        # build and start a local cluster
-make dist       # cross-compile for macOS, Linux and Windows (amd64 + arm64)
-```
-
-`make proto` regenerates the gRPC code after editing `proto/shardline.proto`. The generated code is committed, so building does not need `protoc`.
+Requires Go (the version listed in `go.mod`); the `make` targets are listed under [Commands](#building-make). The generated gRPC code is committed, so building does not need `protoc`.
 
 ```
 cmd/shardline/        the executable and its subcommands
@@ -199,7 +245,9 @@ internal/monitor/     drift detection and re-balance decisions
 internal/detector/    alive / suspected / dead state machine
 internal/scheduler/   proportional split of a job into ranges
 internal/kernel/      the deterministic inference workload
-internal/dashboard/   web dashboard (embedded page, live updates, fault endpoint)
+internal/dashboard/   web dashboard (embedded page, live updates, actions, downloads)
+internal/showcase/    the one-click scenarios and their measurements
+internal/eventlog/    events.csv, throughput.csv and the dashboard's history
 internal/launcher/    `shardline local`
 proto/                gRPC protocol
 ```
