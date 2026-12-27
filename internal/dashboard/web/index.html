@@ -55,7 +55,7 @@ h1 { font-size: 20px; margin: 0; font-weight: 650; }
 h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 28px 0 10px; letter-spacing: .02em; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
 
-.tiles { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; }
+.tiles { display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr 1fr; gap: 12px; }
 .tile .label { color: var(--ink-2); font-size: 12px; }
 .tile .value { font-size: 28px; font-weight: 600; margin-top: 2px; }
 .tile.hero .value { font-size: 48px; line-height: 1.1; }
@@ -121,8 +121,31 @@ td.details { color: var(--ink-2); word-break: break-word; }
   padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px);
 }
 .toast.show { opacity: 1; }
-.token { display: none; gap: 6px; align-items: center; }
-.token input { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); width: 150px; }
+.account { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.account b { color: var(--ink); font-weight: 600; }
+[hidden] { display: none !important; }
+.auth { max-width: 440px; margin: 7vh auto 0; }
+.auth .card { padding: 24px 26px; }
+.auth h2 { font-size: 20px; color: var(--ink); margin: 0 0 4px; letter-spacing: 0; }
+.auth .lead { color: var(--ink-2); margin: 0 0 18px; }
+.tabs { display: flex; border-bottom: 1px solid var(--grid); margin-bottom: 16px; }
+.tabs button { border: 0; border-radius: 0; background: none; padding: 8px 14px; font-size: 14px; color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.field { display: block; margin-bottom: 12px; font-size: 13px; color: var(--ink-2); }
+.field input { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--page); color: var(--ink); }
+.field input:focus, .consent input:focus { outline: 2px solid var(--s1); outline-offset: 1px; }
+.field .help { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.privacy { background: var(--page); border: 1px solid var(--grid); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--ink-2); margin: 4px 0 10px; line-height: 1.5; }
+.consent { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--ink); margin-bottom: 14px; }
+.consent input { margin-top: 3px; }
+.auth button.primary { width: 100%; padding: 9px; font-size: 14px; }
+.error { color: var(--critical); font-size: 13px; min-height: 18px; margin: 2px 0 8px; }
+dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 22px 24px; max-width: 380px; width: calc(100% - 32px); }
+dialog::backdrop { background: rgba(0, 0, 0, .35); }
+dialog h3 { margin: 0 0 6px; font-size: 16px; }
+dialog p { margin: 0 0 12px; color: var(--ink-2); font-size: 13px; }
+dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+button.danger { background: var(--critical); color: #fff; border-color: var(--critical); }
 
 .lang { font-weight: 600; }
 .showcase-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
@@ -163,7 +186,7 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 .standby button.primary { font-size: 14px; padding: 8px 18px; }
 .standby .hint { margin-left: 12px; display: inline; }
 @media (max-width: 860px) {
-  .tiles { grid-template-columns: repeat(3, 1fr); }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
   .tile.hero { grid-column: 1 / -1; }
   .tile .value { font-size: 22px; }
   .charts { grid-template-columns: 1fr; }
@@ -179,23 +202,54 @@ button.primary:hover { opacity: .85; background: var(--ink); }
       <div class="sub" data-i18n="subtitle">Adaptive distributed inference scheduler</div>
     </div>
     <div class="spacer"></div>
-    <label class="token" id="token"><span data-i18n="token">Admin token</span> <input type="password" id="tokenInput" autocomplete="off"></label>
-    <span class="pill" id="mode">–</span>
-    <span class="pill" id="conn"><span class="dot" style="background:var(--muted)"></span><span id="connText">Connecting…</span></span>
+    <span class="pill" id="mode" hidden>–</span>
+    <span class="pill" id="conn" hidden><span class="dot" style="background:var(--muted)"></span><span id="connText">Connecting…</span></span>
+    <span class="account" id="account" hidden><span><span data-i18n="signed_in_as">Signed in as</span> <b id="whoami"></b></span>
+      <button type="button" id="logoutBtn" data-i18n="logout">Sign out</button>
+      <button type="button" id="deleteBtn" data-i18n="delete_account">Delete account</button></span>
     <button class="lang" id="langBtn" type="button" aria-label="Language">中文</button>
   </header>
 
+  <section class="auth" id="authView" hidden>
+    <div class="card">
+      <h2 data-i18n="auth_title">Welcome to Shardline</h2>
+      <p class="lead" data-i18n="auth_lead">Sign in to watch and control the cluster.</p>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tabSignin" aria-selected="true" data-i18n="tab_signin">Sign in</button>
+        <button type="button" role="tab" id="tabRegister" aria-selected="false" data-i18n="tab_register">Create account</button>
+      </div>
+      <form id="authForm" novalidate>
+        <label class="field"><span data-i18n="f_username">Username</span>
+          <input id="fUser" name="username" autocomplete="username" required minlength="3" maxlength="32"></label>
+        <label class="field"><span data-i18n="f_password">Password</span>
+          <input id="fPass" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label>
+        <div id="registerOnly" hidden>
+          <label class="field"><span data-i18n="f_password2">Repeat password</span>
+            <input id="fPass2" type="password" autocomplete="new-password" maxlength="128"></label>
+          <label class="field" id="inviteField" hidden><span data-i18n="f_invite">Invite code</span>
+            <input id="fInvite" autocomplete="off"><div class="help" data-i18n="f_invite_help">Ask the cluster's owner for it.</div></label>
+          <div class="privacy" data-i18n="privacy">Shardline stores only your username and a salted, one-way hash of your password.</div>
+          <label class="consent"><input type="checkbox" id="fConsent"> <span data-i18n="consent">I have read this and agree that Shardline stores this information.</span></label>
+          <div class="help" style="font-size:12px;color:var(--muted);margin:-6px 0 12px" data-i18n="rules">Username: 3–32 letters, digits, '.', '_' or '-'. Password: at least 8 characters.</div>
+        </div>
+        <div class="error" id="authError" role="alert"></div>
+        <button type="submit" class="primary" id="authSubmit" data-i18n="btn_signin">Sign in</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="app" hidden>
   <section class="card standby" id="standbyPanel" aria-live="polite">
     <h2 data-i18n="standby_title">The cluster is on standby</h2>
     <p data-i18n="standby_text">The workers are connected but idle. Start a fresh run: the plan epoch begins at 0, the workers join one by one, and every chart, metric and CSV file starts empty.</p>
     <button type="button" class="primary" id="startBtn" data-i18n="start_fresh">Start a fresh run</button>
-    <span class="hint" id="startHint" data-i18n="token_hint"></span>
   </section>
 
   <section class="tiles" aria-label="Summary">
     <div class="card tile hero"><div class="label" data-i18n="tile_latency">Median job latency, last 20 jobs</div><div class="value" id="latency">–</div><div class="note" id="latencyNote">&nbsp;</div></div>
     <div class="card tile"><div class="label" data-i18n="tile_jobs">Jobs completed</div><div class="value" id="jobs">–</div></div>
     <div class="card tile"><div class="label" data-i18n="tile_alive">Workers alive</div><div class="value" id="alive">–</div></div>
+    <div class="card tile"><div class="label" data-i18n="tile_accuracy">Model accuracy, last 20 jobs</div><div class="value" id="accuracy">–</div><div class="note" data-i18n="acc_note">handwritten digits recognised correctly</div></div>
     <div class="card tile"><div class="label" data-i18n="tile_epoch">Plan epoch</div><div class="value" id="epoch">–</div><div class="note" id="epochNote">&nbsp;</div></div>
   </section>
 
@@ -209,7 +263,6 @@ button.primary:hover { opacity: .85; background: var(--ink); }
       <button type="button" id="standbyBtn" data-i18n="standby_btn">Standby</button>
       <span class="downloads"><span class="ctl-label" data-i18n="downloads">Download data</span>&nbsp;
         <a href="api/download/events.csv">events.csv</a><a href="api/download/throughput.csv">throughput.csv</a><a href="api/download/config.json">config.json</a></span>
-      <span class="hint" id="tokenHint" data-i18n="token_hint"></span>
     </div>
     <div class="hint" style="margin-bottom:10px" data-i18n="showcase_desc">One click runs a scripted scenario on the live cluster, narrates each step and measures the result.</div>
     <div class="scenarios" id="scenarios"></div>
@@ -233,7 +286,7 @@ button.primary:hover { opacity: .85; background: var(--ink); }
   <section class="charts">
     <div class="card chart">
       <h3 data-i18n="tp_title">Throughput per worker</h3>
-      <div class="desc" data-i18n="tp_desc">Items per second, sliding-window mean · vertical lines are re-shards</div>
+      <div class="desc" data-i18n="tp_desc">Images classified per second, sliding-window mean · vertical lines are re-shards</div>
       <div class="legend" id="tpLegend"></div>
       <div class="plot" id="tpPlot"></div>
       <details><summary data-i18n="data_table">Data table</summary><table id="tpTable"></table></details>
@@ -249,8 +302,18 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 
   <h2 data-i18n="events">Events</h2>
   <section class="card events"><table><thead><tr><th data-i18n="col_time">Time</th><th data-i18n="col_event">Event</th><th data-i18n="col_worker">Worker</th><th class="num" data-i18n="col_epoch">Epoch</th><th data-i18n="col_details">Details</th></tr></thead><tbody id="events"></tbody></table></section>
+  </div>
 </main>
 <div class="toast" id="toast" role="status"></div>
+<dialog id="deleteDialog">
+  <form method="dialog" id="deleteForm">
+    <h3 data-i18n="delete_title">Delete your account?</h3>
+    <p data-i18n="delete_text">Your username and password hash are erased and you are signed out. This cannot be undone.</p>
+    <label class="field"><span data-i18n="f_password">Password</span><input id="deletePass" type="password" autocomplete="current-password"></label>
+    <div class="error" id="deleteError" role="alert"></div>
+    <div class="row"><button type="button" id="deleteCancel" data-i18n="cancel">Cancel</button><button type="submit" class="danger" data-i18n="delete_confirm">Delete my account</button></div>
+  </form>
+</dialog>
 
 <script>
 "use strict";
@@ -284,7 +347,21 @@ const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour12: false });
 // ---- language ----------------------------------------------------------
 const I18N = {
   en: {
-    subtitle: "Adaptive distributed inference scheduler", token: "Admin token",
+    subtitle: "Adaptive distributed AI inference scheduler",
+    auth_title: "Welcome to Shardline", auth_lead: "Sign in to watch and control the cluster.",
+    tab_signin: "Sign in", tab_register: "Create account", f_username: "Username", f_password: "Password",
+    f_password2: "Repeat password", f_invite: "Invite code", f_invite_help: "Ask the cluster's owner for it.",
+    privacy: "Shardline stores only your username and a salted, one-way hash of your password (PBKDF2-SHA256), on the server that runs this cluster, so that you can sign in. Nothing else about you is collected. Your username never appears in logs or downloadable files, and your password is never stored or shown. You can delete your account at any time from the menu at the top right.",
+    consent: "I have read this and agree that Shardline stores this information.",
+    rules: "Username: 3–32 letters, digits, '.', '_' or '-'. Password: at least 8 characters.",
+    btn_signin: "Sign in", btn_register: "Create account", err_mismatch: "The two passwords differ.",
+    err_consent: "Please tick the consent box to create an account.", err_credentials: "Wrong username or password.",
+    err_throttled: "Too many failed attempts. Try again in a minute.", err_taken: "That username is already taken.",
+    err_invite: "That invite code is not valid.", err_rules: "Username: 3–32 letters, digits, '.', '_' or '-'. Password: at least 8 characters.",
+    signed_in_as: "Signed in as", logout: "Sign out", delete_account: "Delete account",
+    delete_title: "Delete your account?", delete_text: "Your username and password hash are erased and you are signed out. This cannot be undone.",
+    delete_confirm: "Delete my account", cancel: "Cancel", deleted: "Your account was deleted",
+    tile_accuracy: "Model accuracy, last 20 jobs", acc_note: "handwritten digits recognised correctly",
     live: "Live", reconnecting: "Reconnecting…", connecting: "Connecting…",
     mode_on: "Adaptive re-sharding", mode_off: "Static baseline", mode_standby: "Standby",
     standby_title: "The cluster is on standby",
@@ -296,19 +373,19 @@ const I18N = {
     lat_failed: "{failed} of the last {n} jobs failed", lat_ok: "all recent jobs succeeded", lat_wait: "waiting for jobs", epoch_last: "last: {reason}",
     showcase: "Showcase", showcase_desc: "One click runs a scripted scenario on the live cluster, narrates each step and measures the result.",
     mode_label: "Mode", mode_adaptive: "Adaptive", mode_static: "Static", reset: "Reset cluster", downloads: "Download data",
-    token_hint: "Buttons need the admin token (top right).", run: "Run", stop: "Stop", running: "Running: {name}",
+    run: "Run", stop: "Stop", running: "Running: {name}",
     about_min: "about {n} min", about_s: "about {n} s", started: "Scenario started", reset_done: "Cluster reset", mode_set: "Mode changed",
     results: "Results: {name}", results_at: "Finished at {time}", results_stopped: "Stopped before the end; partial results.",
     results_failed: "Ended early: {err}", cmp_static: "Static", cmp_adaptive: "Adaptive", cmp_ideal: "Ideal", cmp_note: "Median job latency while one worker is 3× slower (shorter is better)",
     workers: "Workers", alive: "Alive", suspected: "Suspected", dead: "Dead",
     worker_meta: "declared speed {speed} · {cores} cores", unknown_host: "unknown host",
-    k_ips: "Items / s", k_assigned: "Assigned", k_drift: "Drift", share_text: "bar: measured share {share} · tick: assigned",
+    k_ips: "Images / s", k_assigned: "Assigned", k_drift: "Drift", share_text: "bar: measured share {share} · tick: assigned",
     a_slow: "Slow ×3", a_freeze: "Freeze", a_crash: "Crash", a_heal: "Heal",
     sent: "{action}: sent to {worker}", unreachable: "coordinator unreachable",
-    over_time: "Over time", tp_title: "Throughput per worker", tp_desc: "Items per second, sliding-window mean · vertical lines are re-shards",
+    over_time: "Over time", tp_title: "Throughput per worker", tp_desc: "Images classified per second, sliding-window mean · vertical lines are re-shards",
     lat_title: "Job latency", lat_desc: "Median milliseconds per job, per second · failed jobs marked ✕ · vertical lines are re-shards",
     data_table: "Data table", now: "now", reshard: "re-shard: {reason}", latency: "latency",
-    col_worker: "Worker", col_ips: "Items / s", col_measured: "Measured share", col_assigned: "Assigned",
+    col_worker: "Worker", col_ips: "Images / s", col_measured: "Measured share", col_assigned: "Assigned",
     col_job: "Job", col_finished: "Finished", col_latency: "Latency", col_reassigned: "Reassigned", col_result: "Result", ok: "ok", failed: "failed",
     events: "Events", col_time: "Time", col_event: "Event", col_epoch: "Epoch", col_details: "Details",
     ev_WORKER_JOINED: "Worker joined", ev_WORKER_LEFT: "Worker left", ev_SUSPECTED: "Suspected", ev_RECOVERED: "Recovered", ev_DEAD: "Dead",
@@ -342,7 +419,21 @@ const I18N = {
     m_lat_static: "Latency while slowed — static", m_lat_adaptive: "Latency while slowed — adaptive", m_improvement: "Latency reduction with adaptive", m_lat_ideal: "Best possible latency",
   },
   zh: {
-    subtitle: "自適應分散式推論排程器", token: "管理員權杖",
+    subtitle: "自適應分散式 AI 推論排程器",
+    auth_title: "歡迎使用 Shardline", auth_lead: "請登入以觀看並操作叢集。",
+    tab_signin: "登入", tab_register: "建立帳號", f_username: "使用者名稱", f_password: "密碼",
+    f_password2: "再次輸入密碼", f_invite: "邀請碼", f_invite_help: "請向叢集的擁有者索取。",
+    privacy: "Shardline 只會儲存你的使用者名稱，以及密碼經加鹽的單向雜湊值（PBKDF2-SHA256），存放在執行此叢集的伺服器上，僅用於讓你登入。不會收集任何其他關於你的資訊。你的使用者名稱不會出現在記錄或可下載的檔案中，密碼也從不被儲存或顯示。你可以隨時從右上角的選單刪除帳號。",
+    consent: "我已閱讀上述說明，並同意 Shardline 儲存這些資訊。",
+    rules: "使用者名稱：3–32 個字母、數字、「.」、「_」或「-」。密碼：至少 8 個字元。",
+    btn_signin: "登入", btn_register: "建立帳號", err_mismatch: "兩次輸入的密碼不一致。",
+    err_consent: "請勾選同意方塊以建立帳號。", err_credentials: "使用者名稱或密碼錯誤。",
+    err_throttled: "失敗次數過多，請一分鐘後再試。", err_taken: "此使用者名稱已被使用。",
+    err_invite: "邀請碼無效。", err_rules: "使用者名稱：3–32 個字母、數字、「.」、「_」或「-」。密碼：至少 8 個字元。",
+    signed_in_as: "已登入：", logout: "登出", delete_account: "刪除帳號",
+    delete_title: "要刪除你的帳號嗎？", delete_text: "你的使用者名稱與密碼雜湊值將被清除，並會登出。此動作無法復原。",
+    delete_confirm: "刪除我的帳號", cancel: "取消", deleted: "你的帳號已刪除",
+    tile_accuracy: "模型準確率（最近 20 筆）", acc_note: "手寫數字辨識正確的比例",
     live: "即時連線", reconnecting: "重新連線中…", connecting: "連線中…",
     mode_on: "自適應重新分片", mode_off: "靜態基準", mode_standby: "待命中",
     standby_title: "叢集待命中",
@@ -354,19 +445,19 @@ const I18N = {
     lat_failed: "最近 {n} 筆工作中有 {failed} 筆失敗", lat_ok: "最近的工作全部成功", lat_wait: "等待工作中", epoch_last: "最近：{reason}",
     showcase: "展示情境", showcase_desc: "一鍵在運作中的叢集上執行預設情境，逐步解說並量測結果。",
     mode_label: "模式", mode_adaptive: "自適應", mode_static: "靜態", reset: "重設叢集", downloads: "下載資料",
-    token_hint: "按鈕需要管理員權杖（右上角）。", run: "執行", stop: "停止", running: "執行中：{name}",
+    run: "執行", stop: "停止", running: "執行中：{name}",
     about_min: "約 {n} 分鐘", about_s: "約 {n} 秒", started: "情境已開始", reset_done: "叢集已重設", mode_set: "模式已切換",
     results: "結果：{name}", results_at: "完成於 {time}", results_stopped: "在結束前停止，以下為部分結果。",
     results_failed: "提前結束：{err}", cmp_static: "靜態", cmp_adaptive: "自適應", cmp_ideal: "理論最佳", cmp_note: "某個節點慢 3 倍時的工作延遲中位數（越短越好）",
     workers: "工作節點", alive: "存活", suspected: "疑似故障", dead: "已失效",
     worker_meta: "宣告速度 {speed} · {cores} 核心", unknown_host: "未知主機",
-    k_ips: "項目/秒", k_assigned: "指派比例", k_drift: "偏移", share_text: "長條：實測占比 {share} · 刻線：指派比例",
+    k_ips: "影像/秒", k_assigned: "指派比例", k_drift: "偏移", share_text: "長條：實測占比 {share} · 刻線：指派比例",
     a_slow: "減速 ×3", a_freeze: "凍結", a_crash: "當機", a_heal: "復原",
     sent: "已對 {worker} 送出「{action}」", unreachable: "無法連線到協調器",
-    over_time: "隨時間變化", tp_title: "各工作節點吞吐量", tp_desc: "每秒處理項目數（滑動視窗平均）· 垂直線代表重新分片",
+    over_time: "隨時間變化", tp_title: "各工作節點吞吐量", tp_desc: "每秒分類的影像數（滑動視窗平均）· 垂直線代表重新分片",
     lat_title: "工作延遲", lat_desc: "每秒的工作延遲中位數（毫秒）· ✕ 表示失敗的工作 · 垂直線代表重新分片",
     data_table: "資料表", now: "現在", reshard: "重新分片：{reason}", latency: "延遲",
-    col_worker: "工作節點", col_ips: "項目/秒", col_measured: "實測占比", col_assigned: "指派比例",
+    col_worker: "工作節點", col_ips: "影像/秒", col_measured: "實測占比", col_assigned: "指派比例",
     col_job: "工作", col_finished: "完成時間", col_latency: "延遲", col_reassigned: "重新指派", col_result: "結果", ok: "成功", failed: "失敗",
     events: "事件", col_time: "時間", col_event: "事件", col_epoch: "版本", col_details: "詳情",
     ev_WORKER_JOINED: "節點加入", ev_WORKER_LEFT: "節點離開", ev_SUSPECTED: "疑似故障", ev_RECOVERED: "已復原", ev_DEAD: "已失效",
@@ -416,6 +507,7 @@ $("langBtn").addEventListener("click", () => {
   lang = lang === "zh" ? "en" : "zh";
   try { localStorage.setItem("shardline-lang", lang); } catch (_) {}
   applyStatic();
+  if (!$("authView").hidden) setTab(registering);
   if (last) render(last);
 });
 const reasonText = (r) => t("r_" + (r || "").toLowerCase());
@@ -423,8 +515,6 @@ const reasonText = (r) => t("r_" + (r || "").toLowerCase());
 // ---- state -------------------------------------------------------------
 const colorOf = new Map();   // worker name → slot, in first-seen order; never re-assigned
 let last = null;
-let token = "";
-try { token = sessionStorage.getItem("shardline-token") || ""; } catch (_) {}
 
 function slotFor(name) {
   if (!colorOf.has(name)) colorOf.set(name, Math.min(colorOf.size, SLOTS.length - 1));
@@ -432,11 +522,93 @@ function slotFor(name) {
 }
 
 // ---- stream ------------------------------------------------------------
+let es = null;
 function connect() {
-  const es = new EventSource("events");
+  if (es) es.close();
+  es = new EventSource("events");
   es.onmessage = (m) => { setConn(true); render(JSON.parse(m.data)); };
-  es.onerror = () => setConn(false);
+  es.onerror = async () => {
+    setConn(false);
+    // The stream also fails when the session has ended: then show sign-in.
+    try { if ((await fetch("api/me")).status === 401) showAuth(); } catch (_) {}
+  };
 }
+
+// ---- accounts ----------------------------------------------------------
+let registering = false, inviteRequired = false;
+function showApp(user) {
+  $("authView").hidden = true;
+  $("app").hidden = false;
+  for (const id of ["mode", "conn", "account"]) $(id).hidden = false;
+  $("whoami").textContent = user;
+  connect();
+}
+function showAuth() {
+  if (es) { es.close(); es = null; }
+  last = null;
+  $("app").hidden = true;
+  for (const id of ["mode", "conn", "account"]) $(id).hidden = true;
+  $("authView").hidden = false;
+  $("inviteField").hidden = !inviteRequired;
+  setTab(registering);
+}
+function setTab(reg) {
+  registering = reg;
+  $("tabSignin").setAttribute("aria-selected", String(!reg));
+  $("tabRegister").setAttribute("aria-selected", String(reg));
+  $("registerOnly").hidden = !reg;
+  $("fPass").autocomplete = reg ? "new-password" : "current-password";
+  $("authSubmit").textContent = t(reg ? "btn_register" : "btn_signin");
+  $("authError").textContent = "";
+}
+async function checkAuth() {
+  try {
+    const r = await fetch("api/me");
+    const body = await r.json();
+    inviteRequired = !!body.inviteRequired;
+    if (r.ok) showApp(body.user); else showAuth();
+  } catch (_) { showAuth(); $("authError").textContent = t("unreachable"); }
+}
+$("tabSignin").addEventListener("click", () => setTab(false));
+$("tabRegister").addEventListener("click", () => setTab(true));
+$("authForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const err = $("authError");
+  err.textContent = "";
+  const username = $("fUser").value.trim(), password = $("fPass").value;
+  let body = { username, password };
+  if (registering) {
+    if (password !== $("fPass2").value) { err.textContent = t("err_mismatch"); return; }
+    if (!$("fConsent").checked) { err.textContent = t("err_consent"); return; }
+    body = { ...body, consent: true, invite: $("fInvite").value.trim() };
+  }
+  try {
+    const r = await fetch(registering ? "api/register" : "api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (r.ok) {
+      $("fPass").value = ""; $("fPass2").value = "";
+      showApp((await r.json()).user);
+      return;
+    }
+    const key = { 401: "err_credentials", 429: "err_throttled", 409: "err_taken", 403: "err_invite", 400: "err_rules" }[r.status];
+    err.textContent = key ? t(key) : (await r.text()).trim();
+  } catch (_) { err.textContent = t("unreachable"); }
+});
+$("logoutBtn").addEventListener("click", async () => {
+  try { await fetch("api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch (_) {}
+  registering = false;
+  showAuth();
+});
+$("deleteBtn").addEventListener("click", () => { $("deletePass").value = ""; $("deleteError").textContent = ""; $("deleteDialog").showModal(); });
+$("deleteCancel").addEventListener("click", () => $("deleteDialog").close());
+$("deleteForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const r = await fetch("api/account/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("deletePass").value }) });
+  if (!r.ok) { $("deleteError").textContent = t("err_credentials"); return; }
+  $("deleteDialog").close();
+  toast(t("deleted"));
+  registering = false;
+  showAuth();
+});
 function setConn(ok) {
   const c = $("conn");
   c.replaceChildren(el("span", { className: "dot", style: { background: `var(${ok ? "--good" : "--critical"})` } }),
@@ -452,6 +624,8 @@ function render(s) {
   // tiles
   const ok = s.jobs.filter((j) => j.ok).slice(-20).map((j) => j.latencyMs).sort((a, b) => a - b);
   $("latency").textContent = ok.length ? Math.round(ok[Math.floor(ok.length / 2)]) + " ms" : "–";
+  const accs = s.jobs.filter((j) => j.ok).slice(-20).map((j) => j.accuracy);
+  $("accuracy").textContent = accs.length ? (100 * accs.reduce((a, b) => a + b, 0) / accs.length).toFixed(1) + "%" : "–";
   const failed = s.jobs.filter((j) => !j.ok).length;
   $("latencyNote").textContent = failed ? t("lat_failed", { failed, n: s.jobs.length }) : t(s.jobs.length ? "lat_ok" : "lat_wait");
   $("jobs").textContent = Number(st.jobsCompleted).toLocaleString();
@@ -462,11 +636,8 @@ function render(s) {
   $("epochNote").textContent = lastReshard ? t("epoch_last", { reason: reasonText((lastReshard.details.match(/reason=(\S+)/) || [, ""])[1]) }) : " ";
   $("mode").textContent = t(st.standby ? "mode_standby" : st.adaptive ? "mode_on" : "mode_off");
   $("standbyPanel").style.display = st.standby ? "block" : "none";
-  $("startHint").style.display = s.control === "token" ? "" : "none";
   $("standbyBtn").style.display = st.standby ? "none" : "";
   $("restartBtn").style.display = st.standby ? "none" : "";
-  $("token").style.display = s.control === "token" ? "inline-flex" : "none";
-  $("tokenHint").style.display = s.control === "token" ? "inline" : "none";
   $("modeAdaptive").setAttribute("aria-pressed", String(st.adaptive));
   $("modeStatic").setAttribute("aria-pressed", String(!st.adaptive));
   renderShowcase(s);
@@ -512,14 +683,11 @@ function renderWorkers(workers, control) {
 }
 function num(k, v) { return el("div", {}, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v })); }
 
-// post sends an action with the admin token; returns true on success.
+// post sends an action as the signed-in user; returns true on success.
 async function post(path, body, okMsg) {
-  if (last && last.control === "token") {
-    token = $("tokenInput").value || token;
-    try { sessionStorage.setItem("shardline-token", token); } catch (_) {}
-  }
   try {
-    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, token }) });
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (r.status === 401) { showAuth(); return false; }
     toast(r.ok ? okMsg : (await r.text()).trim());
     return r.ok;
   } catch (e) { toast(t("unreachable")); return false; }
@@ -753,7 +921,7 @@ $("modeStatic").addEventListener("click", () => post("api/mode", { adaptive: fal
 
 window.addEventListener("resize", () => { if (last) { renderThroughput([...last.state.workers], last); renderLatency(last); } });
 applyStatic();
-connect();
+checkAuth();
 </script>
 </body>
 </html>
