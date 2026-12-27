@@ -1,4 +1,4 @@
-# Shardline - one-command launcher for Windows (README section 9).
+# Shardline - one-command launcher for Windows.
 #
 #   irm https://raw.githubusercontent.com/HSley13/shardline/main/shardline.ps1 | iex
 #   .\shardline.ps1 [local|demo|live|join|stop] [-Docker|-Binary] [-Offline]
@@ -41,6 +41,18 @@ function Info($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 function Fail($msg) { throw "shardline: $msg" }
 function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
+# Quiet runs a native command with its output discarded and returns its exit
+# code. Windows PowerShell 5.1 turns a native command's stderr into an error
+# record even when redirected, which $ErrorActionPreference = 'Stop' would make
+# fatal, so the preference is relaxed for the duration of the call.
+function Quiet {
+    $exe, $rest = $args
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $exe @rest *> $null } finally { $ErrorActionPreference = $old }
+    return $LASTEXITCODE
+}
+
 # ---------------------------------------------------------------------------
 # Arguments, platform and mode
 # ---------------------------------------------------------------------------
@@ -66,15 +78,13 @@ switch ($arch) {
 
 function Test-Compose {
     if (-not (Have 'docker')) { return $false }
-    docker compose version *> $null
-    return ($LASTEXITCODE -eq 0)
+    return ((Quiet docker compose version) -eq 0)
 }
 
 if (-not $Mode) {
     $Mode = 'binary'
     if (Have 'docker') {
-        docker info *> $null
-        if ($LASTEXITCODE -eq 0 -and (Test-Compose)) { $Mode = 'docker' }
+        if ((Quiet docker info) -eq 0 -and (Test-Compose)) { $Mode = 'docker' }
         else { Info 'Docker is installed but not running; using binary mode (no Docker needed).' }
     }
 }
@@ -139,28 +149,35 @@ function Get-Binary {
 $PidFile = Join-Path $HomeDir 'local.pid'
 function Start-BinaryCluster {
     Get-Binary
-    Stop-BinaryCluster -Quiet
+    Stop-BinaryCluster -Silent
     $logs = Join-Path $HomeDir 'logs'
     New-Item -ItemType Directory -Force $logs | Out-Null
     $results = Join-Path (Get-Location) ("shardline-results\" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     $argsList = @('local', '--listen', "127.0.0.1:$GrpcPort", '--dashboard', "127.0.0.1:$Port", '--results', "`"$results`"")
     $p = Start-Process -FilePath $script:Bin -ArgumentList $argsList -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $logs 'local.out.log') -RedirectStandardError (Join-Path $logs 'local.log')
-    Set-Content -Path $PidFile -Value $p.Id
+    Set-Content -Path $PidFile -Value "$($p.Id)|$script:Bin"
     Info "Cluster starting (coordinator, 4 workers, client) - logs: $(Join-Path $logs 'local.log')"
     Info "Metrics (CSV): $results"
 }
 
-function Stop-BinaryCluster([switch]$Quiet) {
-    if (Test-Path $PidFile) {
-        $procId = Get-Content $PidFile
-        if (Get-Process -Id $procId -ErrorAction SilentlyContinue) {
-            # The launcher's children (coordinator, workers, client) go with it.
-            taskkill /PID $procId /T /F *> $null
-            if (-not $Quiet) { Info 'Stopped the local cluster.' }
-        }
-        Remove-Item -Force $PidFile
+function Stop-BinaryCluster([switch]$Silent) {
+    if (-not (Test-Path $PidFile)) { return }
+    $procId, $exe = (Get-Content $PidFile -Raw).Trim() -split '\|', 2
+    if (Get-Process -Id $procId -ErrorAction SilentlyContinue) {
+        # Windows does not stop child processes with their parent: kill the
+        # launcher's tree. taskkill reports children that exited on their own
+        # as failures, so its exit code is ignored.
+        Quiet taskkill /PID $procId /T /F | Out-Null
     }
+    # Anything that survived (e.g. a worker restarted mid-kill) runs the same
+    # executable; stop it too so the ports are free for the next run.
+    if ($exe) {
+        Get-Process -Name shardline -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item -Force $PidFile
+    if (-not $Silent) { Info 'Stopped the local cluster.' }
 }
 
 # ---------------------------------------------------------------------------
@@ -193,8 +210,7 @@ function Start-DockerCluster {
         Info "Loading image from $tar..."; docker load -i $tar | Out-Null
     } else {
         Info 'Pulling the Shardline image...'
-        Invoke-Compose pull --quiet *> $null
-        if ($LASTEXITCODE -ne 0) {
+        if ((Quiet Invoke-Compose pull --quiet) -ne 0) {
             if (-not $SrcDir) { Fail "could not pull $Image" }
             Info 'Pull failed; building the image locally (a few minutes, once)...'
             Invoke-Compose build
@@ -207,8 +223,7 @@ function Start-DockerCluster {
 
 function Stop-DockerCluster {
     if (-not $script:ComposeFile) { Get-ComposeFile }
-    Invoke-Compose down --remove-orphans *> $null
-    if ($LASTEXITCODE -eq 0) { Info 'Stopped the Docker cluster.' }
+    if ((Quiet Invoke-Compose down --remove-orphans) -eq 0) { Info 'Stopped the Docker cluster.' }
 }
 
 # ---------------------------------------------------------------------------
@@ -274,7 +289,7 @@ function Join-Live {
     if (-not $LiveGrpc) { Fail 'joining the live cluster is not available in this version' }
     $script:Mode = 'binary'
     Get-Binary
-    $name = "grader-$env:COMPUTERNAME".ToLower()
+    $name = "guest-$env:COMPUTERNAME".ToLower()
     Info "Joining the live cluster as worker '$name'. Ctrl-C to leave."
     if ($LiveUrl) { Open-Url $LiveUrl }
     & $script:Bin worker --coordinator $LiveGrpc --token $LiveToken --name $name --speed auto
@@ -282,10 +297,7 @@ function Join-Live {
 
 function Stop-All {
     Stop-BinaryCluster
-    if (Have 'docker') {
-        docker info *> $null
-        if ($LASTEXITCODE -eq 0) { Stop-DockerCluster }
-    }
+    if ((Have 'docker') -and (Quiet docker info) -eq 0) { Stop-DockerCluster }
 }
 
 if (-not $Cmd) {
@@ -311,3 +323,5 @@ switch ($Cmd) {
     'join'  { Join-Live }
     'stop'  { Stop-All }
 }
+# Leave a clean exit code: a native command above may have set a failing one.
+$global:LASTEXITCODE = 0

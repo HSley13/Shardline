@@ -51,7 +51,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: false
 
-  # Runs the grader launchers for real in binary mode on every OS.
+  # Runs the launcher scripts for real in binary mode on every OS.
   launcher:
     strategy:
       fail-fast: false
@@ -78,6 +78,8 @@ jobs:
           sleep 15
           curl -fs localhost:8099/api/state | grep -q '"jobsCompleted"'
           sh ./shardline.sh stop --binary
+          sleep 2
+          if pgrep -fl 'bin/shardline'; then echo "processes left after stop"; exit 1; fi
       - name: shardline.ps1 local + stop
         if: runner.os == 'Windows'
         shell: pwsh
@@ -88,6 +90,8 @@ jobs:
           $s = Invoke-RestMethod http://localhost:8099/api/state
           if ($s.state.jobsCompleted -lt 1) { throw "no jobs completed" }
           ./shardline.ps1 stop --binary
+          Start-Sleep -Seconds 2
+          if (Get-Process shardline -ErrorAction SilentlyContinue) { throw "processes left after stop" }
       - name: shardline.ps1 on Windows PowerShell 5.1
         if: runner.os == 'Windows'
         shell: powershell
@@ -96,4 +100,6 @@ jobs:
           Start-Sleep -Seconds 10
           Invoke-WebRequest -UseBasicParsing http://localhost:8099/api/state | Out-Null
           ./shardline.ps1 stop --binary
+          Start-Sleep -Seconds 2
+          if (Get-Process shardline -ErrorAction SilentlyContinue) { throw "processes left after stop" }
 
