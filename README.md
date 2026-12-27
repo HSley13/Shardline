@@ -70,7 +70,7 @@ The **Showcase** panel runs scripted scenarios on the live cluster with one clic
 | **Hang detection** (~40 s) | a worker freezes with its connection still open | detection by missed heartbeats, time to dead, recovery after heal |
 | **Static vs adaptive** (~3 min) | the same 3× slowdown with a fixed plan, then an adaptive one | job latency for each, the improvement, and the best possible latency |
 
-On a Raspberry Pi-sized cluster, static vs adaptive typically shows about a 40 % lower job latency with re-balancing. The panel also switches between adaptive and static mode, resets the cluster to a clean state, and offers `events.csv`, `throughput.csv` and `config.json` for download.
+In local test runs, static vs adaptive showed about 40 % lower job latency with re-balancing (680 ms vs 418 ms, with 371 ms the best possible). The panel also switches between adaptive and static mode, resets the cluster to a clean state, and offers `events.csv`, `throughput.csv` and `config.json` for download.
 
 The page is available in **English and Traditional Chinese (繁體中文)**: use the button at the top right. It starts in the browser's language.
 
