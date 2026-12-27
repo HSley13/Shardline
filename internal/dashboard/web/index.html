@@ -42,7 +42,7 @@ body {
   margin: 0; background: var(--page); color: var(--ink);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
+main { max-width: 1560px; margin: 0 auto; padding: 20px 16px 48px; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 20px; }
 h1 { font-size: 20px; margin: 0; font-weight: 650; }
 .sub { color: var(--ink-2); }
@@ -61,7 +61,7 @@ h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 28px 0 10px
 .tile.hero .value { font-size: 48px; line-height: 1.1; }
 .tile .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
 
-.workers { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.workers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 .worker .top { display: flex; align-items: center; gap: 8px; }
 .worker .name { font-weight: 600; font-size: 15px; }
 .worker .meta { color: var(--muted); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -83,7 +83,12 @@ button:hover { background: var(--wash); }
 button:disabled { opacity: .45; cursor: default; }
 .worker.dead { opacity: .7; }
 
-.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* Wide screens: charts stay visible on the right while the controls on the
+   left are used. Narrow screens stack everything in one column. */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-areas: "show side" "workers side" "events side"; column-gap: 20px; align-items: start; }
+.area-show { grid-area: show; } .area-workers { grid-area: workers; } .area-events { grid-area: events; }
+.side { grid-area: side; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .chart h3 { font-size: 14px; margin: 0; font-weight: 600; }
 .chart .desc { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; min-height: 18px; }
@@ -185,6 +190,11 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 .standby p { margin: 0 0 14px; color: var(--ink-2); max-width: 720px; }
 .standby button.primary { font-size: 14px; padding: 8px 18px; }
 .standby .hint { margin-left: 12px; display: inline; }
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "show" "workers" "side" "events"; }
+  .side { position: static; max-height: none; overflow: visible; }
+  .charts { grid-template-columns: 1fr 1fr; }
+}
 @media (max-width: 860px) {
   .tiles { grid-template-columns: repeat(2, 1fr); }
   .tile.hero { grid-column: 1 / -1; }
@@ -253,6 +263,8 @@ button.primary:hover { opacity: .85; background: var(--ink); }
     <div class="card tile"><div class="label" data-i18n="tile_epoch">Plan epoch</div><div class="value" id="epoch">–</div><div class="note" id="epochNote">&nbsp;</div></div>
   </section>
 
+  <div class="layout">
+  <div class="area-show">
   <h2 data-i18n="showcase">Showcase</h2>
   <section aria-label="Showcase">
     <div class="showcase-controls">
@@ -279,9 +291,14 @@ button.primary:hover { opacity: .85; background: var(--ink); }
     </div>
   </section>
 
+  </div>
+
+  <div class="area-workers">
   <h2 data-i18n="workers">Workers</h2>
   <section class="workers" id="workers" aria-live="polite"></section>
+  </div>
 
+  <aside class="side">
   <h2 data-i18n="over_time">Over time</h2>
   <section class="charts">
     <div class="card chart">
@@ -300,8 +317,13 @@ button.primary:hover { opacity: .85; background: var(--ink); }
     </div>
   </section>
 
+  </aside>
+
+  <div class="area-events">
   <h2 data-i18n="events">Events</h2>
   <section class="card events"><table><thead><tr><th data-i18n="col_time">Time</th><th data-i18n="col_event">Event</th><th data-i18n="col_worker">Worker</th><th class="num" data-i18n="col_epoch">Epoch</th><th data-i18n="col_details">Details</th></tr></thead><tbody id="events"></tbody></table></section>
+  </div>
+  </div>
   </div>
 </main>
 <div class="toast" id="toast" role="status"></div>
