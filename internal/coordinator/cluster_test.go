@@ -418,3 +418,41 @@ func TestCrashActionReachesWorker(t *testing.T) {
 	}
 	cl.waitFor("victim SUSPECTED", 5*time.Second, inState("victim", pb.WorkerState_SUSPECTED))
 }
+
+func TestSetAdaptiveAndReset(t *testing.T) {
+	cl := newCluster(t, fast(false))
+	cl.addWorker("a", 100, "")
+	cl.addWorker("b", 100, "")
+	cl.addWorker("victim", 100, "")
+	cl.waitFor("3 workers", 10*time.Second, alive(3))
+	cl.run(30)
+	cl.control("victim", pb.WorkerControl_SLOW, 4)
+
+	// Static at start: switching adaptive on at runtime lets the loop react.
+	cl.c.SetAdaptive(true)
+	if !cl.c.State().Adaptive || !cl.hasEvent(eventlog.Mode, "", "adaptive=true") {
+		t.Fatal("SetAdaptive(true) not applied")
+	}
+	cl.waitFor("victim's share to drop", 20*time.Second, func(st *pb.ClusterState) bool {
+		return find(st, "victim").AssignedRatio < 0.2
+	})
+
+	cl.c.Reset()
+	st := cl.c.State()
+	if st.Adaptive {
+		t.Fatal("Reset should restore the configured (static) mode")
+	}
+	for _, w := range st.Workers {
+		if math.Abs(w.AssignedRatio-1.0/3) > 1e-9 {
+			t.Fatalf("after reset %s has ratio %v, want 1/3", w.Name, w.AssignedRatio)
+		}
+	}
+	if !cl.hasEvent(eventlog.Reset, "", "healed 3 workers") {
+		t.Fatalf("expected a RESET event; events: %v", cl.c.Events(10))
+	}
+	// The victim was healed: its measured throughput climbs back to its peers'.
+	cl.waitFor("victim healed", 20*time.Second, func(st *pb.ClusterState) bool {
+		v, a := find(st, "victim").ItemsPerS, find(st, "a").ItemsPerS
+		return v > 0 && a > 0 && v > 0.6*a
+	})
+}

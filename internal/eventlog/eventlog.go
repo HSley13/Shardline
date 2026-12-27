@@ -26,6 +26,9 @@ const (
 	Reshard      = "RESHARD"
 	Reassign     = "REASSIGN"
 	JobFailed    = "JOB_FAILED"
+	Mode         = "MODE"     // adaptive re-sharding switched on or off
+	Reset        = "RESET"    // cluster restored to a clean state
+	Scenario     = "SCENARIO" // a showcase scenario started, stepped or finished
 )
 
 const recentCap = 200
