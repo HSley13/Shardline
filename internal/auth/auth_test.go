@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -99,7 +100,8 @@ func TestFileStoresOnlyHashesAndSurvivesRestart(t *testing.T) {
 	if strings.Contains(string(b), "super secret pw") || strings.Contains(string(b), tok) {
 		t.Fatal("the users file must not contain passwords or session tokens")
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+	// Windows has no Unix permission bits to check.
+	if st, _ := os.Stat(path); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("users file mode %v, want 0600", st.Mode().Perm())
 	}
 
