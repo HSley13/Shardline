@@ -1,0 +1,74 @@
+# Long-running Shardline cluster on one host (e.g. a Raspberry Pi), managed by
+# deploy.sh. Each node is its own container. Both ports bind to 127.0.0.1, so
+# the dashboard is reached through a tunnel (or `deploy.sh open`), never
+# directly from the network; the fault buttons need ADMIN_TOKEN.
+name: shardline
+
+x-common: &common
+  image: shardline:deploy
+  pull_policy: never # built locally by deploy.sh
+  restart: unless-stopped
+  labels:
+    org.shardline.project: shardline
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "2" }
+
+x-worker: &worker
+  <<: *common
+  command: worker
+  depends_on: [coordinator]
+
+services:
+  coordinator:
+    <<: *common
+    build: .
+    command: coordinator
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?missing in .env; run deploy.sh up to generate it}
+      JOIN_TOKEN: ${JOIN_TOKEN:-}
+    ports:
+      - "${SHARDLINE_BIND:-127.0.0.1}:${SHARDLINE_PORT:-8080}:8080"
+      - "127.0.0.1:${SHARDLINE_GRPC_PORT:-50051}:50051"
+    volumes: ["./results:/app/results"]
+
+  worker-fast:
+    <<: *worker
+    environment: &worker-env
+      COORDINATOR_ADDR: coordinator:50051
+      JOIN_TOKEN: ${JOIN_TOKEN:-}
+      CRASH_RESTART_DELAY: ${CRASH_RESTART_DELAY:-15s}
+      WORKER_NAME: fast
+      SPEED_SCORE: "100"
+  worker-medium:
+    <<: *worker
+    environment: { <<: *worker-env, WORKER_NAME: medium, SPEED_SCORE: "60" }
+  worker-slow:
+    <<: *worker
+    environment: { <<: *worker-env, WORKER_NAME: slow, SPEED_SCORE: "25" }
+  worker-tiny:
+    <<: *worker
+    environment: { <<: *worker-env, WORKER_NAME: tiny, SPEED_SCORE: "10" }
+
+  client:
+    <<: *common
+    command: client
+    depends_on: [coordinator]
+    environment:
+      COORDINATOR_ADDR: coordinator:50051
+      JOBS: "0"
+      ITEMS: ${ITEMS:-1000}
+      JOB_INTERVAL: ${JOB_INTERVAL:-500ms} # pause between jobs keeps the host mostly idle
+    volumes: ["./results:/app/results"]
+
+  # Optional public access: `deploy.sh tunnel` stores a Cloudflare tunnel token
+  # and enables this profile. Point the tunnel's public hostname at
+  # http://coordinator:8080.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [coordinator]
