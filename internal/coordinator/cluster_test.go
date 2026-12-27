@@ -565,3 +565,26 @@ func TestConfigFileHasNoSecrets(t *testing.T) {
 	}
 	check("after a fresh start")
 }
+
+func TestJobCutOffByFreshStartIsNotRecorded(t *testing.T) {
+	cl := newCluster(t, fast(true))
+	cl.addWorker("only", 100, "")
+	cl.waitFor("1 worker", 10*time.Second, alive(1))
+	cl.control("only", pb.WorkerControl_FREEZE, 0) // the job cannot finish on its own
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 3, NumItems: 30})
+		done <- err
+	}()
+	time.Sleep(150 * time.Millisecond)
+	if err := cl.c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; status.Code(err) != codes.Aborted {
+		t.Fatalf("the cut-off job: %v, want Aborted", err)
+	}
+	if jobs := cl.c.Jobs(10); len(jobs) != 0 {
+		t.Fatalf("the new run should start with no jobs, got %+v", jobs)
+	}
+}

@@ -39,6 +39,7 @@ type job struct {
 	id      uint64
 	seed    uint64
 	epoch   uint64
+	run     uint64 // Coordinator.run when the job started
 	start   time.Time
 	payload []byte
 
@@ -94,13 +95,17 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 	c.mu.Lock()
 	delete(c.jobs, j.id)
 	timings, reassigned := j.timings, j.reassigned
+	stale := j.run != c.run
 	c.mu.Unlock()
 	latency := msSince(j.start)
 	var accuracy float64
 	if j.err == nil {
 		accuracy = kernel.Accuracy(j.seed, j.asm.Result())
 	}
-	c.rec.Job(eventlog.Job{UnixMs: time.Now().UnixMilli(), ID: j.id, LatencyMs: latency, Epoch: j.epoch, Reassigned: reassigned, OK: j.err == nil, Accuracy: accuracy})
+	// A job cut off by a fresh start belongs to the old run, not the new one.
+	if !stale {
+		c.rec.Job(eventlog.Job{UnixMs: time.Now().UnixMilli(), ID: j.id, LatencyMs: latency, Epoch: j.epoch, Reassigned: reassigned, OK: j.err == nil, Accuracy: accuracy})
+	}
 	if j.err != nil {
 		return nil, status.Error(codes.Aborted, j.err.Error())
 	}
@@ -137,6 +142,7 @@ func (c *Coordinator) startJob(req *pb.JobRequest) (*job, []outgoing, error) {
 		id:      c.nextJobID,
 		seed:    req.JobSeed,
 		epoch:   c.epoch,
+		run:     c.run,
 		start:   time.Now(),
 		asm:     assembler.New(n),
 		pending: map[chunkKey]*pendingChunk{},

@@ -47,6 +47,7 @@ type Coordinator struct {
 	jobs          map[uint64]*job
 	nextJobID     uint64
 	jobsCompleted uint64
+	run           uint64    // incremented by Start; jobs of an earlier run are not recorded
 	standby       bool      // no jobs run until Start
 	lastViewer    time.Time // last time someone watched the dashboard
 }
@@ -240,6 +241,7 @@ func (c *Coordinator) Start() error {
 	old := c.workers
 	c.workers, c.ratios = map[uint32]*worker{}, map[uint32]float64{}
 	c.epoch, c.jobsCompleted, c.nextJobID, c.nextWorkerID = 0, 0, 0, 0
+	c.run++
 	c.cfg.Adaptive, c.cfg.ResultsDir = c.adaptive0, dir
 	c.mon = monitor.New(c.monCfg)
 	c.standby, c.lastViewer = false, time.Now()
