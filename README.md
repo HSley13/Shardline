@@ -106,6 +106,7 @@ Run `shardline <command> -h` to list every flag. Each flag can also be set throu
 | `CHECK_INTERVAL_S` / `HYSTERESIS_CHECKS` / `RESHARD_COOLDOWN_S` | `5` / `2` / `10` | how often to check, how many drifting checks in a row, minimum time between re-balances |
 | `HEARTBEAT_INTERVAL_MS` / `SUSPECT_AFTER` / `DEAD_AFTER` | `2000` / `3` / `5` | failure detection |
 | `JOIN_TOKEN` / `ADMIN_TOKEN` | empty (open) | required to join as a worker / to use the fault buttons |
+| `CRASH_RESTART_DELAY` | `0` (off) | after a crash, how long a worker waits before rejoining when it is restarted at once (Docker) |
 | `RESULTS_DIR` | `results/<timestamp>` | where the CSV metrics go |
 
 The launch scripts also read `SHARDLINE_PORT` (dashboard port, default 8080) and `SHARDLINE_GRPC_PORT` (default 50051).
@@ -133,6 +134,24 @@ docker compose down
 ```
 
 Inside Docker, the realistic way to slow a worker is real CPU contention: `docker exec shardline-worker-medium-1 stress-ng --cpu 4 -t 60`. To simulate a crash, use `docker kill shardline-worker-slow-1`; for a hang, use `docker pause shardline-worker-tiny-1`. The image is published for amd64 and arm64 as `ghcr.io/hsley13/shardline`.
+
+---
+
+## A permanent cluster on a server or Raspberry Pi
+
+`deploy/deploy.sh` runs the Docker cluster on any 64-bit Linux host you can SSH into, and keeps it running: containers restart on failure and after a reboot. The host needs Docker (with the compose plugin) usable without `sudo`. Your machine needs Go, because the script compiles the binary for the host's CPU and copies it over, so the host never needs a Go toolchain.
+
+```bash
+deploy/deploy.sh pi@raspberrypi.local up       # build, copy, start (run again to update)
+deploy/deploy.sh pi@raspberrypi.local status   # containers and cluster state
+deploy/deploy.sh pi@raspberrypi.local open     # view the dashboard at http://localhost:8080 via SSH
+deploy/deploy.sh pi@raspberrypi.local token    # admin token for the dashboard's fault buttons
+deploy/deploy.sh pi@raspberrypi.local down     # stop (results are kept on the host)
+```
+
+**Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:8080`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:8080`. Visitors can watch freely, but the fault buttons need the admin token.
+
+**Load on the host.** The client pauses 500 ms between jobs (`JOB_INTERVAL` in the host's `~/shardline/.env`). Where Docker supports CPU quotas, each container is also capped (`WORKER_CPUS`, default 0.5 of a core). Extra SSH options go in `SSH_OPTS`, for example `SSH_OPTS="-p 2222" deploy/deploy.sh …`.
 
 ---
 
