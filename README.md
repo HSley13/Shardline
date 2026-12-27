@@ -58,6 +58,22 @@ A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 
 
 Every job's result is checked against an independent recomputation. You should never see a wrong or lost result, whatever you click.
 
+### Showcase
+
+The **Showcase** panel runs scripted scenarios on the live cluster with one click. Each one narrates every step on screen, then shows the numbers it measured:
+
+| Scenario | What it shows | Measured |
+|----------|---------------|----------|
+| **Guided tour** (~2.5 min) | slowdown, crash, rejoin and hang, one after another | everything below |
+| **Slowdown and adaptation** (~2 min) | a worker becomes 3× slower and later recovers | time to re-balance, shares before and after, job latency in each phase |
+| **Crash and recovery** (~45 s) | a worker process dies in the middle of a job | detection time, reassigned ranges, time to dead, time to rejoin, failed jobs |
+| **Hang detection** (~40 s) | a worker freezes with its connection still open | detection by missed heartbeats, time to dead, recovery after heal |
+| **Static vs adaptive** (~3 min) | the same 3× slowdown with a fixed plan, then an adaptive one | job latency for each, the improvement, and the best possible latency |
+
+On a Raspberry Pi-sized cluster, static vs adaptive typically shows about a 40 % lower job latency with re-balancing. The panel also switches between adaptive and static mode, resets the cluster to a clean state, and offers `events.csv`, `throughput.csv` and `config.json` for download.
+
+The page is available in **English and Traditional Chinese (繁體中文)**: use the button at the top right. It starts in the browser's language.
+
 ---
 
 ## How it works
@@ -149,7 +165,9 @@ deploy/deploy.sh pi@raspberrypi.local token    # admin token for the dashboard's
 deploy/deploy.sh pi@raspberrypi.local down     # stop (results are kept on the host)
 ```
 
-**Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:7473`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:7473`. Visitors can watch freely, but the fault buttons need the admin token.
+**Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:7473`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:7473`. Visitors can watch freely. Every action (fault buttons, scenarios, mode switch, reset) needs the admin token.
+
+**What a visitor can reach.** Only the dashboard. A tunnel publishes that one port, never SSH, and the dashboard can only trigger the named actions above; it runs no commands on the host. To limit who can even open the page, put the hostname behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) with an email allow-list.
 
 **Load on the host.** The client pauses 500 ms between jobs (`JOB_INTERVAL` in the host's `~/shardline/.env`). Where Docker supports CPU quotas, each container is also capped (`WORKER_CPUS`, default 0.5 of a core). Extra SSH options go in `SSH_OPTS`, for example `SSH_OPTS="-p 2222" deploy/deploy.sh …`.
 
