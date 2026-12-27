@@ -79,13 +79,17 @@ The page is available in **English and Traditional Chinese (繁體中文)**: use
 
 ## A tour in pictures
 
-All screenshots come from a real local cluster: four workers with speeds 100, 60, 25 and 10.
+All screenshots come from a real local cluster: four workers with speeds 100, 60, 25 and 10, classifying handwritten digits.
+
+**Sign in or create an account.** The dashboard opens on this screen. Registering shows exactly what is stored and why, and needs an explicit consent tick (and, on the live cluster, an invite code).
+
+![Create-account screen with the privacy notice and consent box](docs/screenshots/00-signin.png)
 
 **Standby.** A deployed cluster waits until a visitor starts a fresh run: plan epoch 0, empty charts, a new results folder.
 
 ![Standby screen with the "Start a fresh run" button](docs/screenshots/01-standby.png)
 
-**A running cluster.** Summary tiles, the showcase panel and one card per worker. On each card, the bar is the worker's measured share of the throughput and the tick is the share it was assigned. When they line up, the plan matches reality.
+**A running cluster.** Summary tiles, including the model's accuracy on the images it has just classified, the showcase panel and one card per worker. On each card, the bar is the worker's measured share of the throughput and the tick is the share it was assigned. When they line up, the plan matches reality.
 
 ![Dashboard of a running cluster](docs/screenshots/02-overview.png)
 
