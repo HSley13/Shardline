@@ -1,0 +1,164 @@
+# Shardline
+
+**An adaptive, fault-tolerant scheduler for running inference across machines of different speeds.**
+
+Shardline splits each inference job across a cluster of workers in proportion to how fast each one is, then **keeps watching** their real throughput. When a machine slows down (thermal throttling, another program, a congested link), it re-balances the work. When a machine crashes or hangs, its unfinished work moves to the others and nothing is lost. When the machine comes back, it gets work again.
+
+Everything runs from one small executable, with a live web dashboard where you can slow down, freeze or crash any worker and watch the cluster react.
+
+*Term project for CSIE52400 Distributed Systems, National Dong Hwa University, Fall 2026.*
+
+---
+
+## Quick start
+
+Nothing needs to be installed. If Docker is running, every node runs in its own container. Otherwise the script downloads one self-contained `shardline` executable for your system and runs the nodes as separate processes.
+
+**macOS / Linux**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/HSley13/shardline/main/shardline.sh | sh
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/HSley13/shardline/main/shardline.ps1 | iex
+```
+
+From a clone of this repository, run `./shardline.sh` or `.\shardline.ps1` instead. Either way you get a menu:
+
+```
+  1) Run locally   — start a cluster on this machine and open the dashboard
+  2) Demo          — like 1, then play the scenario: slowdown → crash → rejoin → hang → recovery
+  3) Live cluster  — open the dashboard of a real multi-machine cluster (when one is configured)
+  4) Join live     — make this computer a worker in that cluster
+  5) Stop          — stop everything this script started
+```
+
+The dashboard opens at **http://localhost:8080**. To skip the menu, pass the choice directly: `./shardline.sh demo`, `./shardline.sh stop`.
+
+---
+
+## What you will see
+
+A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 10**, and a client that submits jobs continuously. The dashboard shows:
+
+- **Workers:** state (alive / suspected / dead), measured throughput, and each worker's measured share of the work next to the share it was assigned.
+- **Throughput over time** per worker, and **job latency** over time. A vertical line marks each re-balance.
+- **Events:** joins, re-balances, reassigned work, suspicions, deaths and recoveries, with timestamps.
+- **Fault buttons** on every worker:
+
+| Button | What it simulates | What happens next |
+|--------|-------------------|-------------------|
+| **Slow ×3** | the machine becomes 3× slower | after ~10 s of sustained drift, its share shrinks and job latency recovers |
+| **Freeze** | the process hangs (connection open, silent) | no heartbeats → *suspected* after 6 s, *dead* after 10 s; its work is reassigned |
+| **Crash** | the process dies | connection lost → *suspected* at once, work reassigned, *dead* after 10 s; it restarts and rejoins 15 s later (in Docker: `docker start` its container) |
+| **Heal** | the machine recovers | a frozen worker comes back; a slowed one wins its share back |
+
+Every job's result is checked against an independent recomputation. You should never see a wrong or lost result, whatever you click.
+
+---
+
+## How it works
+
+```
+        client ──SubmitJob──► coordinator ◄──── dashboard (browser)
+                               ▲   ▲   ▲
+                 one stream    │   │   │   opened by each worker
+                  per worker   │   │   │
+                           worker worker worker …
+```
+
+- **Workers dial out.** Each worker opens one gRPC stream to the coordinator. Work goes down it; heartbeats and results come back up. Only the coordinator needs to be reachable, so workers can sit behind home routers or NAT.
+- **Proportional sharding.** A job of *N* items is split into one contiguous range per worker, sized by its share. Every worker always gets at least 1 % of the items, so its speed keeps being measured.
+- **The feedback loop.** The coordinator keeps a sliding window of each worker's measured items per second. Every 5 s it compares each worker's share of the measured throughput with the share it was assigned. If the relative difference exceeds 20 % on two consecutive checks, and no re-balance happened in the last 10 s, the coordinator re-balances to the measured shares. The new split applies from the next job.
+- **Failure detection.** A broken connection makes a worker *suspected* at once. Silence does too, after 3 missed heartbeats (6 s). After 10 s it is *dead*. Leaving cleanly removes it immediately.
+- **No lost or duplicated work.** A suspected worker's unfinished ranges are split over the others under a new attempt number. Late results from the old attempt are ignored, and each item keeps the first result it receives.
+- **The workload** is a small deterministic neural network: dense layers on generated inputs. It is real CPU work, so a busy machine really does slow down, and results are bit-identical on ARM and x86, so any node can verify any other. Slower speeds are emulated by repeating the work.
+
+Run with `--adaptive=false` to get a static scheduler on the same code, for comparison.
+
+---
+
+## Command line
+
+Every role is a subcommand of the same executable:
+
+```bash
+shardline local                                  # a whole cluster on this machine
+shardline coordinator --listen 0.0.0.0:50051 --dashboard :8080
+shardline worker --coordinator <host>:50051 --name pi5 --speed auto
+shardline client --coordinator <host>:50051 --jobs 0
+shardline ctl slow medium 3                      # also: freeze | crash | heal <worker>, state
+```
+
+**Several machines.** Run `coordinator` on one machine and `worker` on the others, pointing at it; only the coordinator's ports (50051, 8080) must be open. With `--speed auto`, a worker measures its own speed with a 2-second benchmark instead of using a configured number.
+
+Run `shardline <command> -h` to list every flag. Each flag can also be set through an environment variable; the main ones:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `COORDINATOR_ADDR` | `localhost:50051` | where workers and clients connect |
+| `SPEED_SCORE` | `50` | a worker's emulated speed (1–100), or `auto` |
+| `ADAPTIVE` | `true` | `false` turns re-balancing off |
+| `DRIFT_THRESHOLD` | `0.20` | relative drift that counts as drifting |
+| `CHECK_INTERVAL_S` / `HYSTERESIS_CHECKS` / `RESHARD_COOLDOWN_S` | `5` / `2` / `10` | how often to check, how many drifting checks in a row, minimum time between re-balances |
+| `HEARTBEAT_INTERVAL_MS` / `SUSPECT_AFTER` / `DEAD_AFTER` | `2000` / `3` / `5` | failure detection |
+| `JOIN_TOKEN` / `ADMIN_TOKEN` | empty (open) | required to join as a worker / to use the fault buttons |
+| `RESULTS_DIR` | `results/<timestamp>` | where the CSV metrics go |
+
+The launch scripts also read `SHARDLINE_PORT` (dashboard port, default 8080) and `SHARDLINE_GRPC_PORT` (default 50051).
+
+---
+
+## Metrics
+
+Every run writes CSV files to its results directory: `shardline-results/` next to where you ran the script, or `results/` for the commands above.
+
+| File | Contents |
+|------|----------|
+| `events.csv` | every join, re-balance (old → new shares and drift), reassignment, suspicion, death and recovery |
+| `throughput.csv` | per worker, at every drift check: state, measured items/s, assigned share, measured share, drift |
+| `jobs.csv` | per job: latency, plan epoch, whether the result verified, how many ranges were reassigned |
+| `config.json` | the settings the coordinator ran with |
+
+---
+
+## Docker
+
+```bash
+docker compose up -d       # coordinator, 4 workers, client
+docker compose down
+```
+
+Inside Docker, the realistic way to slow a worker is real CPU contention: `docker exec shardline-worker-medium-1 stress-ng --cpu 4 -t 60`. To simulate a crash, use `docker kill shardline-worker-slow-1`; for a hang, use `docker pause shardline-worker-tiny-1`. The image is published for amd64 and arm64 as `ghcr.io/hsley13/shardline`.
+
+---
+
+## Building from source
+
+Requires Go (the version listed in `go.mod`).
+
+```bash
+make            # build bin/shardline
+make test       # all tests, with the race detector
+make run        # build and start a local cluster
+make dist       # cross-compile for macOS, Linux and Windows (amd64 + arm64)
+```
+
+`make proto` regenerates the gRPC code after editing `proto/shardline.proto`. The generated code is committed, so building does not need `protoc`.
+
+```
+cmd/shardline/        the executable and its subcommands
+internal/coordinator/ registry, failure handling, adaptive plan, dispatch
+internal/worker/      worker: stream, reconnect, heartbeats, fault actions
+internal/client/      job submitter, result verifier, ctl
+internal/monitor/     drift detection and re-balance decisions
+internal/detector/    alive / suspected / dead state machine
+internal/scheduler/   proportional split of a job into ranges
+internal/kernel/      the deterministic inference workload
+internal/dashboard/   web dashboard (embedded page, live updates, fault endpoint)
+internal/launcher/    `shardline local`
+proto/                gRPC protocol
+```
