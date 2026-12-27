@@ -90,7 +90,7 @@ All screenshots come from a real local cluster: four workers with speeds 100, 60
 
 ![Standby screen with the "Start a fresh run" button](docs/screenshots/01-standby.png)
 
-**A running cluster.** Summary tiles, including the model's accuracy on the images it has just classified, the showcase panel and one card per worker. On each card, the bar is the worker's measured share of the throughput and the tick is the share it was assigned. When they line up, the plan matches reality.
+**A running cluster.** Summary tiles on the left, three per row, with the live charts on the right; the tiles include the model's accuracy on the images it has just classified, the showcase panel and one card per worker. On each card, the bar is the worker's measured share of the throughput and the tick is the share it was assigned. When they line up, the plan matches reality.
 
 ![Dashboard of a running cluster](docs/screenshots/02-overview.png)
 
