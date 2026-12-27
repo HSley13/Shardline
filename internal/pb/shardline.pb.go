@@ -122,6 +122,52 @@ func (WorkerControl_Action) EnumDescriptor() ([]byte, []int) {
 	return file_shardline_proto_rawDescGZIP(), []int{8, 0}
 }
 
+type LifecycleRequest_Action int32
+
+const (
+	LifecycleRequest_STANDBY LifecycleRequest_Action = 0 // stop running jobs until the next START
+	LifecycleRequest_START   LifecycleRequest_Action = 1 // begin a fresh run
+)
+
+// Enum value maps for LifecycleRequest_Action.
+var (
+	LifecycleRequest_Action_name = map[int32]string{
+		0: "STANDBY",
+		1: "START",
+	}
+	LifecycleRequest_Action_value = map[string]int32{
+		"STANDBY": 0,
+		"START":   1,
+	}
+)
+
+func (x LifecycleRequest_Action) Enum() *LifecycleRequest_Action {
+	p := new(LifecycleRequest_Action)
+	*p = x
+	return p
+}
+
+func (x LifecycleRequest_Action) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LifecycleRequest_Action) Descriptor() protoreflect.EnumDescriptor {
+	return file_shardline_proto_enumTypes[2].Descriptor()
+}
+
+func (LifecycleRequest_Action) Type() protoreflect.EnumType {
+	return &file_shardline_proto_enumTypes[2]
+}
+
+func (x LifecycleRequest_Action) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LifecycleRequest_Action.Descriptor instead.
+func (LifecycleRequest_Action) EnumDescriptor() ([]byte, []int) {
+	return file_shardline_proto_rawDescGZIP(), []int{15, 0}
+}
+
 type Empty struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1160,6 +1206,7 @@ type ClusterState struct {
 	Workers       []*WorkerInfo          `protobuf:"bytes,2,rep,name=workers,proto3" json:"workers,omitempty"`
 	JobsCompleted uint64                 `protobuf:"varint,3,opt,name=jobs_completed,json=jobsCompleted,proto3" json:"jobs_completed,omitempty"`
 	Adaptive      bool                   `protobuf:"varint,4,opt,name=adaptive,proto3" json:"adaptive,omitempty"`
+	Standby       bool                   `protobuf:"varint,5,opt,name=standby,proto3" json:"standby,omitempty"` // waiting for a Start: workers connected, no jobs run
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1222,6 +1269,13 @@ func (x *ClusterState) GetAdaptive() bool {
 	return false
 }
 
+func (x *ClusterState) GetStandby() bool {
+	if x != nil {
+		return x.Standby
+	}
+	return false
+}
+
 type ControlRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkerName    string                 `protobuf:"bytes,1,opt,name=worker_name,json=workerName,proto3" json:"worker_name,omitempty"`
@@ -1276,6 +1330,58 @@ func (x *ControlRequest) GetControl() *WorkerControl {
 }
 
 func (x *ControlRequest) GetAdminToken() string {
+	if x != nil {
+		return x.AdminToken
+	}
+	return ""
+}
+
+type LifecycleRequest struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Action        LifecycleRequest_Action `protobuf:"varint,1,opt,name=action,proto3,enum=shardline.LifecycleRequest_Action" json:"action,omitempty"`
+	AdminToken    string                  `protobuf:"bytes,2,opt,name=admin_token,json=adminToken,proto3" json:"admin_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LifecycleRequest) Reset() {
+	*x = LifecycleRequest{}
+	mi := &file_shardline_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LifecycleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LifecycleRequest) ProtoMessage() {}
+
+func (x *LifecycleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shardline_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LifecycleRequest.ProtoReflect.Descriptor instead.
+func (*LifecycleRequest) Descriptor() ([]byte, []int) {
+	return file_shardline_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *LifecycleRequest) GetAction() LifecycleRequest_Action {
+	if x != nil {
+		return x.Action
+	}
+	return LifecycleRequest_STANDBY
+}
+
+func (x *LifecycleRequest) GetAdminToken() string {
 	if x != nil {
 		return x.AdminToken
 	}
@@ -1381,28 +1487,37 @@ const file_shardline_proto_rawDesc = "" +
 	"\vitems_per_s\x18\b \x01(\x01R\titemsPerS\x12\x14\n" +
 	"\x05drift\x18\t \x01(\x01R\x05drift\x12\x14\n" +
 	"\x05cores\x18\n" +
-	" \x01(\rR\x05cores\"\xa1\x01\n" +
+	" \x01(\rR\x05cores\"\xbb\x01\n" +
 	"\fClusterState\x12\x1d\n" +
 	"\n" +
 	"plan_epoch\x18\x01 \x01(\x04R\tplanEpoch\x12/\n" +
 	"\aworkers\x18\x02 \x03(\v2\x15.shardline.WorkerInfoR\aworkers\x12%\n" +
 	"\x0ejobs_completed\x18\x03 \x01(\x04R\rjobsCompleted\x12\x1a\n" +
-	"\badaptive\x18\x04 \x01(\bR\badaptive\"\x86\x01\n" +
+	"\badaptive\x18\x04 \x01(\bR\badaptive\x12\x18\n" +
+	"\astandby\x18\x05 \x01(\bR\astandby\"\x86\x01\n" +
 	"\x0eControlRequest\x12\x1f\n" +
 	"\vworker_name\x18\x01 \x01(\tR\n" +
 	"workerName\x122\n" +
 	"\acontrol\x18\x02 \x01(\v2\x18.shardline.WorkerControlR\acontrol\x12\x1f\n" +
 	"\vadmin_token\x18\x03 \x01(\tR\n" +
-	"adminToken*1\n" +
+	"adminToken\"\x91\x01\n" +
+	"\x10LifecycleRequest\x12:\n" +
+	"\x06action\x18\x01 \x01(\x0e2\".shardline.LifecycleRequest.ActionR\x06action\x12\x1f\n" +
+	"\vadmin_token\x18\x02 \x01(\tR\n" +
+	"adminToken\" \n" +
+	"\x06Action\x12\v\n" +
+	"\aSTANDBY\x10\x00\x12\t\n" +
+	"\x05START\x10\x01*1\n" +
 	"\vWorkerState\x12\t\n" +
 	"\x05ALIVE\x10\x00\x12\r\n" +
 	"\tSUSPECTED\x10\x01\x12\b\n" +
-	"\x04DEAD\x10\x022\xfe\x01\n" +
+	"\x04DEAD\x10\x022\xba\x02\n" +
 	"\vCoordinator\x12F\n" +
 	"\aConnect\x12\x18.shardline.WorkerMessage\x1a\x1d.shardline.CoordinatorMessage(\x010\x01\x128\n" +
 	"\tSubmitJob\x12\x15.shardline.JobRequest\x1a\x14.shardline.JobResult\x125\n" +
 	"\bGetState\x12\x10.shardline.Empty\x1a\x17.shardline.ClusterState\x126\n" +
-	"\aControl\x12\x19.shardline.ControlRequest\x1a\x10.shardline.EmptyB*Z(github.com/HSley13/shardline/internal/pbb\x06proto3"
+	"\aControl\x12\x19.shardline.ControlRequest\x1a\x10.shardline.Empty\x12:\n" +
+	"\tLifecycle\x12\x1b.shardline.LifecycleRequest\x1a\x10.shardline.EmptyB*Z(github.com/HSley13/shardline/internal/pbb\x06proto3"
 
 var (
 	file_shardline_proto_rawDescOnce sync.Once
@@ -1416,52 +1531,57 @@ func file_shardline_proto_rawDescGZIP() []byte {
 	return file_shardline_proto_rawDescData
 }
 
-var file_shardline_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_shardline_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_shardline_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_shardline_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_shardline_proto_goTypes = []any{
-	(WorkerState)(0),           // 0: shardline.WorkerState
-	(WorkerControl_Action)(0),  // 1: shardline.WorkerControl.Action
-	(*Empty)(nil),              // 2: shardline.Empty
-	(*WorkerMessage)(nil),      // 3: shardline.WorkerMessage
-	(*CoordinatorMessage)(nil), // 4: shardline.CoordinatorMessage
-	(*Hello)(nil),              // 5: shardline.Hello
-	(*Welcome)(nil),            // 6: shardline.Welcome
-	(*Heartbeat)(nil),          // 7: shardline.Heartbeat
-	(*Chunk)(nil),              // 8: shardline.Chunk
-	(*ChunkResult)(nil),        // 9: shardline.ChunkResult
-	(*WorkerControl)(nil),      // 10: shardline.WorkerControl
-	(*JobRequest)(nil),         // 11: shardline.JobRequest
-	(*ChunkTiming)(nil),        // 12: shardline.ChunkTiming
-	(*JobResult)(nil),          // 13: shardline.JobResult
-	(*WorkerInfo)(nil),         // 14: shardline.WorkerInfo
-	(*ClusterState)(nil),       // 15: shardline.ClusterState
-	(*ControlRequest)(nil),     // 16: shardline.ControlRequest
+	(WorkerState)(0),             // 0: shardline.WorkerState
+	(WorkerControl_Action)(0),    // 1: shardline.WorkerControl.Action
+	(LifecycleRequest_Action)(0), // 2: shardline.LifecycleRequest.Action
+	(*Empty)(nil),                // 3: shardline.Empty
+	(*WorkerMessage)(nil),        // 4: shardline.WorkerMessage
+	(*CoordinatorMessage)(nil),   // 5: shardline.CoordinatorMessage
+	(*Hello)(nil),                // 6: shardline.Hello
+	(*Welcome)(nil),              // 7: shardline.Welcome
+	(*Heartbeat)(nil),            // 8: shardline.Heartbeat
+	(*Chunk)(nil),                // 9: shardline.Chunk
+	(*ChunkResult)(nil),          // 10: shardline.ChunkResult
+	(*WorkerControl)(nil),        // 11: shardline.WorkerControl
+	(*JobRequest)(nil),           // 12: shardline.JobRequest
+	(*ChunkTiming)(nil),          // 13: shardline.ChunkTiming
+	(*JobResult)(nil),            // 14: shardline.JobResult
+	(*WorkerInfo)(nil),           // 15: shardline.WorkerInfo
+	(*ClusterState)(nil),         // 16: shardline.ClusterState
+	(*ControlRequest)(nil),       // 17: shardline.ControlRequest
+	(*LifecycleRequest)(nil),     // 18: shardline.LifecycleRequest
 }
 var file_shardline_proto_depIdxs = []int32{
-	5,  // 0: shardline.WorkerMessage.hello:type_name -> shardline.Hello
-	7,  // 1: shardline.WorkerMessage.heartbeat:type_name -> shardline.Heartbeat
-	9,  // 2: shardline.WorkerMessage.result:type_name -> shardline.ChunkResult
-	6,  // 3: shardline.CoordinatorMessage.welcome:type_name -> shardline.Welcome
-	8,  // 4: shardline.CoordinatorMessage.chunk:type_name -> shardline.Chunk
-	10, // 5: shardline.CoordinatorMessage.control:type_name -> shardline.WorkerControl
+	6,  // 0: shardline.WorkerMessage.hello:type_name -> shardline.Hello
+	8,  // 1: shardline.WorkerMessage.heartbeat:type_name -> shardline.Heartbeat
+	10, // 2: shardline.WorkerMessage.result:type_name -> shardline.ChunkResult
+	7,  // 3: shardline.CoordinatorMessage.welcome:type_name -> shardline.Welcome
+	9,  // 4: shardline.CoordinatorMessage.chunk:type_name -> shardline.Chunk
+	11, // 5: shardline.CoordinatorMessage.control:type_name -> shardline.WorkerControl
 	1,  // 6: shardline.WorkerControl.action:type_name -> shardline.WorkerControl.Action
-	12, // 7: shardline.JobResult.timings:type_name -> shardline.ChunkTiming
+	13, // 7: shardline.JobResult.timings:type_name -> shardline.ChunkTiming
 	0,  // 8: shardline.WorkerInfo.state:type_name -> shardline.WorkerState
-	14, // 9: shardline.ClusterState.workers:type_name -> shardline.WorkerInfo
-	10, // 10: shardline.ControlRequest.control:type_name -> shardline.WorkerControl
-	3,  // 11: shardline.Coordinator.Connect:input_type -> shardline.WorkerMessage
-	11, // 12: shardline.Coordinator.SubmitJob:input_type -> shardline.JobRequest
-	2,  // 13: shardline.Coordinator.GetState:input_type -> shardline.Empty
-	16, // 14: shardline.Coordinator.Control:input_type -> shardline.ControlRequest
-	4,  // 15: shardline.Coordinator.Connect:output_type -> shardline.CoordinatorMessage
-	13, // 16: shardline.Coordinator.SubmitJob:output_type -> shardline.JobResult
-	15, // 17: shardline.Coordinator.GetState:output_type -> shardline.ClusterState
-	2,  // 18: shardline.Coordinator.Control:output_type -> shardline.Empty
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	15, // 9: shardline.ClusterState.workers:type_name -> shardline.WorkerInfo
+	11, // 10: shardline.ControlRequest.control:type_name -> shardline.WorkerControl
+	2,  // 11: shardline.LifecycleRequest.action:type_name -> shardline.LifecycleRequest.Action
+	4,  // 12: shardline.Coordinator.Connect:input_type -> shardline.WorkerMessage
+	12, // 13: shardline.Coordinator.SubmitJob:input_type -> shardline.JobRequest
+	3,  // 14: shardline.Coordinator.GetState:input_type -> shardline.Empty
+	17, // 15: shardline.Coordinator.Control:input_type -> shardline.ControlRequest
+	18, // 16: shardline.Coordinator.Lifecycle:input_type -> shardline.LifecycleRequest
+	5,  // 17: shardline.Coordinator.Connect:output_type -> shardline.CoordinatorMessage
+	14, // 18: shardline.Coordinator.SubmitJob:output_type -> shardline.JobResult
+	16, // 19: shardline.Coordinator.GetState:output_type -> shardline.ClusterState
+	3,  // 20: shardline.Coordinator.Control:output_type -> shardline.Empty
+	3,  // 21: shardline.Coordinator.Lifecycle:output_type -> shardline.Empty
+	17, // [17:22] is the sub-list for method output_type
+	12, // [12:17] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_shardline_proto_init() }
@@ -1484,8 +1604,8 @@ func file_shardline_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shardline_proto_rawDesc), len(file_shardline_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   15,
+			NumEnums:      3,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

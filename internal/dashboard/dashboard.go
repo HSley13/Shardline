@@ -51,6 +51,9 @@ type Source interface {
 	SetAdaptive(on bool)
 	Reset()
 	ResultsDir() string
+	Start() error          // begin a fresh run
+	Standby(reason string) // pause jobs until the next Start
+	Touch()                // someone is watching (delays idle standby)
 }
 
 type Options struct {
@@ -100,6 +103,7 @@ func Handler(src Source, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/scenario/stop", h.scenarioStop)
 	mux.HandleFunc("POST /api/mode", h.mode)
 	mux.HandleFunc("POST /api/reset", h.reset)
+	mux.HandleFunc("POST /api/cluster", h.cluster)
 	return mux
 }
 
@@ -148,6 +152,7 @@ func (h *handler) stream(w http.ResponseWriter, r *http.Request) {
 	t := time.NewTicker(pushEvery)
 	defer t.Stop()
 	for {
+		h.src.Touch()
 		b, err := h.snapshot()
 		if err != nil {
 			return
@@ -292,6 +297,30 @@ func (h *handler) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.src.Reset()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// cluster starts a fresh run or puts the cluster on standby.
+func (h *handler) cluster(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Action string `json:"action"` // "start" or "standby"
+		Token  string `json:"token"`
+	}
+	if !h.action(w, r, &req, func() string { return req.Token }) {
+		return
+	}
+	switch req.Action {
+	case "start":
+		if err := h.src.Start(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	case "standby":
+		h.src.Standby("requested from the dashboard")
+	default:
+		http.Error(w, fmt.Sprintf("unknown action %q", req.Action), http.StatusBadRequest)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

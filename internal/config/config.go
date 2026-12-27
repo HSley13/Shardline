@@ -25,6 +25,12 @@ type Coordinator struct {
 	Cooldown       time.Duration
 	MinShare       float64
 	ResultsDir     string
+	// Standby starts the coordinator waiting for a Start (dashboard or ctl):
+	// workers connect, but no jobs run until then.
+	Standby bool
+	// IdleStandby returns a running cluster to standby once nobody has viewed
+	// the dashboard for this long (0 = never).
+	IdleStandby time.Duration
 }
 
 type Worker struct {
@@ -68,10 +74,14 @@ func ParseCoordinator(args []string, out io.Writer) (Coordinator, error) {
 	coolS := fs.Float64("cooldown", "RESHARD_COOLDOWN_S", 10, "minimum seconds between drift re-shards")
 	minShare := fs.Float64("min-share", "MIN_SHARE", 0.01, "starvation floor per live worker")
 	results := fs.String("results", "RESULTS_DIR", defaultResultsDir(), "directory for CSV metrics")
+	standby := fs.Bool("standby", "START_STANDBY", false, "start in standby: no jobs run until Start is pressed")
+	idle := fs.Duration("idle-standby", "IDLE_STANDBY", 0, "go back to standby after this long without dashboard viewers (0 = never)")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
 	c = Coordinator{
+		Standby:        *standby,
+		IdleStandby:    *idle,
 		ListenAddr:     *listen,
 		DashboardAddr:  *dash,
 		JoinToken:      *join,

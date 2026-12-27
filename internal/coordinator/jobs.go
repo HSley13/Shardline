@@ -112,6 +112,9 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 func (c *Coordinator) startJob(req *pb.JobRequest) (*job, []outgoing, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.standby {
+		return nil, nil, status.Error(codes.Unavailable, "cluster is on standby; press Start on the dashboard")
+	}
 	live := c.liveLocked()
 	if len(live) == 0 {
 		return nil, nil, status.Error(codes.Unavailable, "no live workers")

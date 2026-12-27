@@ -122,6 +122,7 @@ Run `shardline <command> -h` to list every flag. Each flag can also be set throu
 | `CHECK_INTERVAL_S` / `HYSTERESIS_CHECKS` / `RESHARD_COOLDOWN_S` | `5` / `2` / `10`      | how often to check, how many drifting checks in a row, minimum time between re-balances       |
 | `HEARTBEAT_INTERVAL_MS` / `SUSPECT_AFTER` / `DEAD_AFTER`        | `2000` / `3` / `5`    | failure detection                                                                             |
 | `JOIN_TOKEN` / `ADMIN_TOKEN`                                    | empty (open)          | required to join as a worker / to use the fault buttons                                       |
+| `START_STANDBY` / `IDLE_STANDBY` | `false` / `0` (off) | start waiting for a Start; return to standby after this long without dashboard viewers |
 | `CRASH_RESTART_DELAY`                                           | `0` (off)             | after a crash, how long a worker waits before rejoining when it is restarted at once (Docker) |
 | `RESULTS_DIR`                                                   | `results/<timestamp>` | where the CSV metrics go                                                                      |
 
@@ -162,8 +163,11 @@ deploy/deploy.sh pi@raspberrypi.local up       # build, copy, start (run again t
 deploy/deploy.sh pi@raspberrypi.local status   # containers and cluster state
 deploy/deploy.sh pi@raspberrypi.local open     # view the dashboard at http://localhost:7473 via SSH
 deploy/deploy.sh pi@raspberrypi.local token    # admin token for the dashboard's fault buttons
+deploy/deploy.sh pi@raspberrypi.local standby  # pause until someone presses Start
 deploy/deploy.sh pi@raspberrypi.local down     # stop (results are kept on the host)
 ```
+
+**Standby and fresh runs.** A deployed cluster boots into **standby**: the dashboard is up and the workers are connected, but no jobs run. A visitor with the admin token presses **Start a fresh run**. The plan epoch begins at 0, the workers join one by one, and charts, metrics and CSV files start empty, in a new results folder. **Restart fresh** and **Standby** are on the dashboard too. After 15 minutes with nobody viewing the dashboard (`IDLE_STANDBY`), the cluster returns to standby by itself, so the next visitor again finds it fresh. Outside the dashboard, `shardline ctl start` and `shardline ctl standby` do the same.
 
 **Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:7473`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:7473`. Visitors can watch freely. Every action (fault buttons, scenarios, mode switch, reset) needs the admin token.
 

@@ -21,13 +21,18 @@ import (
 )
 
 type fakeSource struct {
-	sent     []string
-	adaptive bool
-	resets   int
-	dir      string
+	sent      []string
+	adaptive  bool
+	resets    int
+	dir       string
+	lifecycle []string
+	touches   int
 }
 
 func (f *fakeSource) SetAdaptive(on bool) { f.adaptive = on }
+func (f *fakeSource) Start() error        { f.lifecycle = append(f.lifecycle, "start"); return nil }
+func (f *fakeSource) Standby(string)      { f.lifecycle = append(f.lifecycle, "standby") }
+func (f *fakeSource) Touch()              { f.touches++ }
 func (f *fakeSource) Reset()              { f.resets++ }
 func (f *fakeSource) ResultsDir() string  { return f.dir }
 
@@ -196,5 +201,34 @@ func TestDownloadsOnlyServeKnownFiles(t *testing.T) {
 		if code, _ := get(p); code != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", p, code)
 		}
+	}
+}
+
+func TestClusterLifecycleEndpoint(t *testing.T) {
+	src := &fakeSource{}
+	srv := httptest.NewServer(Handler(src, Options{AdminToken: "secret"}))
+	defer srv.Close()
+	call := func(body string) int {
+		res, err := http.Post(srv.URL+"/api/cluster", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if got := call(`{"action":"start","token":"nope"}`); got != http.StatusForbidden {
+		t.Fatalf("start with a wrong token: %d", got)
+	}
+	if got := call(`{"action":"start","token":"secret"}`); got != http.StatusNoContent {
+		t.Fatalf("start: %d", got)
+	}
+	if got := call(`{"action":"standby","token":"secret"}`); got != http.StatusNoContent {
+		t.Fatalf("standby: %d", got)
+	}
+	if got := call(`{"action":"explode","token":"secret"}`); got != http.StatusBadRequest {
+		t.Fatalf("unknown action: %d", got)
+	}
+	if strings.Join(src.lifecycle, ",") != "start,standby" {
+		t.Fatalf("lifecycle calls: %v", src.lifecycle)
 	}
 }

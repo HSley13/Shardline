@@ -99,3 +99,30 @@ func TestSampleTakesMedianLatencyOfJobsSinceLastSample(t *testing.T) {
 		t.Fatalf("history should keep the last 3 samples, got %d", len(r.Samples()))
 	}
 }
+
+func TestRestartBeginsAFreshRecording(t *testing.T) {
+	base := t.TempDir()
+	r, err := New(filepath.Join(base, "run1"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Event(WorkerJoined, "a", 1, "")
+	r.Job(Job{UnixMs: 1, OK: true})
+	r.Sample(time.Now(), nil, 10)
+	if err := r.Restart(filepath.Join(base, "run2"), map[string]int{"x": 1}); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Recent(10)) != 0 || len(r.RecentJobs(10)) != 0 || len(r.Samples()) != 0 {
+		t.Fatal("Restart should clear events, jobs and history")
+	}
+	r.Event(Start, "", 0, "")
+	r.Close()
+	old := readCSV(t, filepath.Join(base, "run1", "events.csv"))
+	fresh := readCSV(t, filepath.Join(base, "run2", "events.csv"))
+	if len(old) != 2 || old[1][2] != WorkerJoined {
+		t.Fatalf("run1 events = %v", old)
+	}
+	if len(fresh) != 2 || fresh[1][2] != Start || fresh[1][4] != "0" {
+		t.Fatalf("run2 events = %v", fresh)
+	}
+}

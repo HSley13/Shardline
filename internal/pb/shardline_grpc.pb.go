@@ -23,6 +23,7 @@ const (
 	Coordinator_SubmitJob_FullMethodName = "/shardline.Coordinator/SubmitJob"
 	Coordinator_GetState_FullMethodName  = "/shardline.Coordinator/GetState"
 	Coordinator_Control_FullMethodName   = "/shardline.Coordinator/Control"
+	Coordinator_Lifecycle_FullMethodName = "/shardline.Coordinator/Lifecycle"
 )
 
 // CoordinatorClient is the client API for Coordinator service.
@@ -40,6 +41,8 @@ type CoordinatorClient interface {
 	GetState(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*ClusterState, error)
 	// Fault injection for demos and experiments. Requires the admin token when one is configured.
 	Control(ctx context.Context, in *ControlRequest, opts ...grpc.CallOption) (*Empty, error)
+	// Start a fresh run (epoch 0, new results) or go to standby. Requires the admin token.
+	Lifecycle(ctx context.Context, in *LifecycleRequest, opts ...grpc.CallOption) (*Empty, error)
 }
 
 type coordinatorClient struct {
@@ -93,6 +96,16 @@ func (c *coordinatorClient) Control(ctx context.Context, in *ControlRequest, opt
 	return out, nil
 }
 
+func (c *coordinatorClient) Lifecycle(ctx context.Context, in *LifecycleRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, Coordinator_Lifecycle_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoordinatorServer is the server API for Coordinator service.
 // All implementations must embed UnimplementedCoordinatorServer
 // for forward compatibility.
@@ -108,6 +121,8 @@ type CoordinatorServer interface {
 	GetState(context.Context, *Empty) (*ClusterState, error)
 	// Fault injection for demos and experiments. Requires the admin token when one is configured.
 	Control(context.Context, *ControlRequest) (*Empty, error)
+	// Start a fresh run (epoch 0, new results) or go to standby. Requires the admin token.
+	Lifecycle(context.Context, *LifecycleRequest) (*Empty, error)
 	mustEmbedUnimplementedCoordinatorServer()
 }
 
@@ -129,6 +144,9 @@ func (UnimplementedCoordinatorServer) GetState(context.Context, *Empty) (*Cluste
 }
 func (UnimplementedCoordinatorServer) Control(context.Context, *ControlRequest) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method Control not implemented")
+}
+func (UnimplementedCoordinatorServer) Lifecycle(context.Context, *LifecycleRequest) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method Lifecycle not implemented")
 }
 func (UnimplementedCoordinatorServer) mustEmbedUnimplementedCoordinatorServer() {}
 func (UnimplementedCoordinatorServer) testEmbeddedByValue()                     {}
@@ -212,6 +230,24 @@ func _Coordinator_Control_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Coordinator_Lifecycle_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LifecycleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoordinatorServer).Lifecycle(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Coordinator_Lifecycle_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoordinatorServer).Lifecycle(ctx, req.(*LifecycleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Coordinator_ServiceDesc is the grpc.ServiceDesc for Coordinator service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -230,6 +266,10 @@ var Coordinator_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Control",
 			Handler:    _Coordinator_Control_Handler,
+		},
+		{
+			MethodName: "Lifecycle",
+			Handler:    _Coordinator_Lifecycle_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
