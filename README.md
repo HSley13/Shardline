@@ -53,9 +53,10 @@ A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 
 | Button      | What it simulates                           | What happens next                                                                                                                                       |
 | ----------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Slow ×3** | the machine becomes 3× slower               | after ~10 s of sustained drift, its share shrinks and job latency recovers                                                                              |
+| **Fast ×2** | the machine becomes 2× faster (up to its real speed; off for the full-speed worker) | its share grows after ~10 s, and the others get less |
 | **Freeze**  | the process hangs (connection open, silent) | no heartbeats → _suspected_ after 6 s, _dead_ after 10 s; its work is reassigned                                                                        |
 | **Crash**   | the process dies                            | connection lost → _suspected_ at once, work reassigned, _dead_ after 10 s; it restarts and rejoins 15 s later (in Docker: `docker start` its container) |
-| **Heal**    | the machine recovers                        | a frozen worker comes back; a slowed one wins its share back                                                                                            |
+| **Heal**    | the machine returns to normal               | a frozen worker comes back; a slowed or sped-up one returns to its declared speed and share                                                             |
 
 Every job's result is checked against an independent recomputation. You should never see a wrong or lost result, whatever you click.
 
