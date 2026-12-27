@@ -189,7 +189,10 @@ func (w *Worker) session(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	host, _ := os.Hostname()
+	host := w.cfg.Host
+	if host == "" {
+		host, _ = os.Hostname()
+	}
 	err = stream.Send(&pb.WorkerMessage{Msg: &pb.WorkerMessage_Hello{Hello: &pb.Hello{
 		Name:       w.cfg.Name,
 		Cores:      uint32(runtime.NumCPU()),
