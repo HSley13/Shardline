@@ -408,6 +408,28 @@ const I18N = {
     over_time: "Over time", tp_title: "Throughput per worker", tp_desc: "Images classified per second, sliding-window mean · vertical lines are re-shards",
     lat_title: "Job latency", lat_desc: "Median milliseconds per job, per second · failed jobs marked ✕ · vertical lines are re-shards",
     data_table: "Data table", now: "now", reshard: "re-shard: {reason}", latency: "latency",
+    tip_pinned: "Pinned · click the chart to release", tip_hint: "Click to pin", cmd_marker: "command: {action} → {worker}",
+    ev_CONTROL: "Command", close: "Close", live_timeline: "What happened, in order",
+    live_control: "{action} on {worker}", live_scenario: "Scenario: {name}", live_ago: "{t} ago", live_ended: "finished {t} ago",
+    lv_latency: "Job latency (median)", lv_ips: "{worker}: images / s", lv_share: "{worker}: assigned share", lv_state: "{worker}: state", lv_total: "Whole cluster: images / s", lv_epoch: "Plan epoch", lv_was: "before: {v}",
+    nx_static: "Static mode: the plan never changes, so every job keeps waiting for {worker}. Switch the mode to Adaptive to let the cluster re-balance.",
+    nx_wait_drift: "Waiting for a re-balance. {worker}'s measured share is {drift} off its assigned share (threshold 20 %). It has to stay above that on two checks in a row, five seconds apart, and at least 10 s after the last re-balance.",
+    nx_window: "Measuring: {worker}'s sliding window is filling with new samples, so its measured share is still moving (now {drift} off, threshold 20 %).",
+    nx_rebalanced: "Re-balanced {secs} s after the command: {worker}'s share went {from} → {to}. Job latency follows within a job or two.",
+    nx_freeze_wait: "{worker} stopped sending heartbeats {secs} s ago. It will be suspected after 6 s of silence (3 missed heartbeats).",
+    nx_freeze_susp: "{worker} was suspected {secs} s after the freeze. If it stays silent it is declared dead at 10 s — in {left} s — and its work moves to the others.",
+    nx_freeze_dead: "{worker} was declared dead {secs} s after the freeze; the others now do its share. Press Heal: it recovers on the same connection.",
+    nx_crash_susp: "{worker}'s connection broke, so it was suspected at once and its unfinished range moved to the others. It is declared dead at 10 s unless it reconnects.",
+    nx_crash_dead: "{worker} was declared dead {secs} s after the crash. Its process restarts after 15 s and rejoins.",
+    nx_crash_back: "{worker} restarted and rejoined {secs} s after the crash; it gets work again from the next job.",
+    nx_heal_wait: "Waiting for {worker}'s heartbeats to resume.",
+    nx_heal_rec: "{worker} recovered {secs} s after Heal and is planned in again.",
+    nx_heal_share: "{worker} is back at its declared speed. Its share was restored {secs} s after Heal: {from} → {to}.",
+    nx_heal_drift: "{worker} is back at its declared speed. Its share returns once the drift checks see it (about 10 s).",
+    nx_gone: "{worker} is not connected right now.",
+    tl_control: "{action} sent to {worker}", tl_reshard: "Re-balance ({reason}): {moves}", tl_reassign: "{worker}'s range {range} of job {job} moved to {to}",
+    tl_worker: "{type}: {worker} — {details}",
+    nx_sc_done: "Finished. The measured results are in the card below.", nx_sc_stopped: "Stopped before the end; the cluster was put back to normal.", nx_sc_failed: "Could not finish: {err}",
     col_worker: "Worker", col_ips: "Images / s", col_measured: "Measured share", col_assigned: "Assigned",
     col_job: "Job", col_finished: "Finished", col_latency: "Latency", col_reassigned: "Reassigned", col_result: "Result", ok: "ok", failed: "failed",
     events: "Events", col_time: "Time", col_event: "Event", col_epoch: "Epoch", col_details: "Details",
@@ -481,6 +503,28 @@ const I18N = {
     over_time: "隨時間變化", tp_title: "各工作節點吞吐量", tp_desc: "每秒分類的影像數（滑動視窗平均）· 垂直線代表重新分片",
     lat_title: "工作延遲", lat_desc: "每秒的工作延遲中位數（毫秒）· ✕ 表示失敗的工作 · 垂直線代表重新分片",
     data_table: "資料表", now: "現在", reshard: "重新分片：{reason}", latency: "延遲",
+    tip_pinned: "已固定 · 再點一下圖表即可解除", tip_hint: "點一下即可固定", cmd_marker: "指令：{action} → {worker}",
+    ev_CONTROL: "指令", close: "關閉", live_timeline: "依序發生的事",
+    live_control: "{worker}：{action}", live_scenario: "情境：{name}", live_ago: "{t} 前", live_ended: "{t} 前結束",
+    lv_latency: "工作延遲（中位數）", lv_ips: "{worker}：影像/秒", lv_share: "{worker}：指派比例", lv_state: "{worker}：狀態", lv_total: "整個叢集：影像/秒", lv_epoch: "分片計畫版本", lv_was: "之前：{v}",
+    nx_static: "固定模式：計畫不會改變，每個工作都得等 {worker}。切換到自適應模式，叢集就會重新分配。",
+    nx_wait_drift: "等待重新分配。{worker} 的實測占比與指派占比相差 {drift}（門檻 20 %）。必須連續兩次檢查（每 5 秒一次）都超過門檻，且距上次重新分配至少 10 秒。",
+    nx_window: "測量中：{worker} 的滑動視窗正在填入新樣本，實測占比仍在變動（目前相差 {drift}，門檻 20 %）。",
+    nx_rebalanced: "指令後 {secs} 秒重新分配：{worker} 的占比 {from} → {to}。工作延遲會在一兩個工作內跟著改變。",
+    nx_freeze_wait: "{worker} 已 {secs} 秒沒有送出心跳。靜默 6 秒（漏掉 3 次心跳）後會被判定為疑似故障。",
+    nx_freeze_susp: "{worker} 在凍結後 {secs} 秒被判定為疑似故障。若持續沒有回應，10 秒時會被判定為失效（還有 {left} 秒），工作會轉給其他節點。",
+    nx_freeze_dead: "{worker} 在凍結後 {secs} 秒被判定為失效；其他節點接手它的工作。按「復原」：它會在同一條連線上恢復。",
+    nx_crash_susp: "{worker} 的連線中斷，立即被判定為疑似故障，未完成的範圍已轉給其他節點。若未重新連線，10 秒時判定為失效。",
+    nx_crash_dead: "{worker} 在當機後 {secs} 秒被判定為失效。它的程序會在 15 秒後重新啟動並重新加入。",
+    nx_crash_back: "{worker} 在當機後 {secs} 秒重新啟動並加入；從下一個工作起再次分到工作。",
+    nx_heal_wait: "等待 {worker} 恢復心跳。",
+    nx_heal_rec: "{worker} 在復原後 {secs} 秒恢復，重新納入計畫。",
+    nx_heal_share: "{worker} 已回到宣告速度。復原後 {secs} 秒占比恢復：{from} → {to}。",
+    nx_heal_drift: "{worker} 已回到宣告速度。偏移檢查偵測到後（約 10 秒），占比就會恢復。",
+    nx_gone: "{worker} 目前沒有連線。",
+    tl_control: "已對 {worker} 送出「{action}」", tl_reshard: "重新分配（{reason}）：{moves}", tl_reassign: "{worker} 在工作 {job} 的範圍 {range} 轉給 {to}",
+    tl_worker: "{type}：{worker} — {details}",
+    nx_sc_done: "已完成。實測結果在下方卡片中。", nx_sc_stopped: "在結束前停止；叢集已恢復正常。", nx_sc_failed: "無法完成：{err}",
     col_worker: "工作節點", col_ips: "影像/秒", col_measured: "實測占比", col_assigned: "指派比例",
     col_job: "工作", col_finished: "完成時間", col_latency: "延遲", col_reassigned: "重新指派", col_result: "結果", ok: "成功", failed: "失敗",
     events: "事件", col_time: "時間", col_event: "事件", col_epoch: "版本", col_details: "詳情",
@@ -760,7 +804,10 @@ function toast(msg) {
 // ---- charts ------------------------------------------------------------
 // lineChart draws series [{name, color, points:[{t,v}]}] over [t0, t1] with
 // re-shard markers, a crosshair and a tooltip listing every series at that time.
-function lineChart(plot, { series, t0, t1, markers, unit, failed = [], height = 220 }) {
+// Where the pointer is on each chart (or where a tooltip was pinned), so the
+// tooltip survives the redraw that comes with every snapshot.
+const hover = {};
+function lineChart(plot, { series, t0, t1, markers, unit, failed = [], commands = [], height = 220 }) {
   const width = Math.max(plot.clientWidth, 280);
   const m = { l: 40, r: series.length > 1 ? 64 : 12, t: 8, b: 22 };
   const iw = width - m.l - m.r, ih = height - m.t - m.b;
@@ -786,6 +833,12 @@ function lineChart(plot, { series, t0, t1, markers, unit, failed = [], height = 
   for (const mk of markers) {
     if (mk.t < t0 || mk.t > t1) continue;
     svg.append(svgEl("line", { x1: x(mk.t), x2: x(mk.t), y1: m.t, y2: m.t + ih, stroke: css("--axis"), "stroke-width": 1 }));
+  }
+  for (const c of commands) {
+    if (c.t < t0 || c.t > t1) continue;
+    svg.append(svgEl("line", { x1: x(c.t), x2: x(c.t), y1: m.t, y2: m.t + ih, stroke: css("--s1"), "stroke-width": 1.5, "stroke-dasharray": "4 3" }));
+    const lab = svgEl("text", { x: x(c.t), y: m.t + 9, "text-anchor": "middle", style: `fill:${css("--s1")};font-size:10px` });
+    lab.textContent = "▶"; svg.append(lab);
   }
   const ends = [];
   for (const s of series) {
@@ -817,9 +870,10 @@ function lineChart(plot, { series, t0, t1, markers, unit, failed = [], height = 
   const hit = svgEl("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" });
   svg.append(hit);
   const tip = el("div", { className: "tooltip" });
-  const move = (ev) => {
+  const toPx = (ev) => { const r = svg.getBoundingClientRect(); return ((ev.clientX - r.left) / r.width) * width; };
+  const show = (px) => {
     const r = svg.getBoundingClientRect();
-    const px = ((ev.clientX - r.left) / r.width) * width;
+    px = Math.min(Math.max(px, m.l), m.l + iw);
     const ts = t0 + ((px - m.l) / iw) * (t1 - t0);
     cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
     const rows = [];
@@ -829,18 +883,40 @@ function lineChart(plot, { series, t0, t1, markers, unit, failed = [], height = 
       if (best && Math.abs(best.t - ts) < (t1 - t0) / 40) rows.push({ s, v: best.v, at: best.t });
     }
     const near = markers.filter((mk) => Math.abs(mk.t - ts) < (t1 - t0) / 60);
+    const cmds = commands.filter((c) => Math.abs(c.t - ts) < (t1 - t0) / 60);
     tip.replaceChildren(el("div", { className: "t", textContent: fmtTime(rows[0] ? rows[0].at : ts) }),
       ...rows.map((r) => el("div", { className: "row" }, el("i", { style: { background: r.s.color } }),
         el("b", { textContent: r.v == null ? "–" : fmtNum(r.v) + " " + unit }), el("span", { textContent: r.s.name }))),
-      ...near.map((mk) => el("div", { className: "row" }, el("span", { textContent: t("reshard", { reason: mk.label }) }))));
+      ...near.map((mk) => el("div", { className: "row" }, el("span", { textContent: t("reshard", { reason: mk.label }) }))),
+      ...cmds.map((c) => el("div", { className: "row" }, el("span", { textContent: c.label, style: { color: "var(--s1)" } }))),
+      el("div", { className: "pin", textContent: t(hover[plot.id] && hover[plot.id].pinned ? "tip_pinned" : "tip_hint") }));
     tip.style.display = "block";
     const left = (px / width) * r.width;
-    tip.style.left = Math.min(left + 12, r.width - tip.offsetWidth) + "px";
+    tip.style.left = Math.max(0, Math.min(left + 12, r.width - tip.offsetWidth)) + "px";
     tip.style.top = "8px";
   };
-  hit.addEventListener("pointermove", move);
-  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  // Hovering follows the pointer; a click pins the tooltip in place (another
+  // click releases it). Either way it is redrawn with fresh values every update.
+  hit.addEventListener("pointermove", (ev) => {
+    if (hover[plot.id] && hover[plot.id].pinned) return;
+    hover[plot.id] = { px: toPx(ev), pinned: false }; show(hover[plot.id].px);
+  });
+  hit.addEventListener("click", (ev) => {
+    const pinned = !(hover[plot.id] && hover[plot.id].pinned);
+    hover[plot.id] = { px: toPx(ev), pinned }; show(hover[plot.id].px);
+  });
+  if (!plot.dataset.bound) {
+    // On the container, which outlives every redraw.
+    plot.dataset.bound = "1";
+    plot.addEventListener("pointerleave", () => {
+      if (hover[plot.id] && hover[plot.id].pinned) return;
+      delete hover[plot.id];
+      for (const n of plot.querySelectorAll(".tooltip")) n.style.display = "none";
+      for (const n of plot.querySelectorAll("line[visibility]")) n.setAttribute("visibility", "hidden");
+    });
+  }
   plot.replaceChildren(svg, tip);
+  if (hover[plot.id]) show(hover[plot.id].px);
 }
 
 function niceTicks(max) {
