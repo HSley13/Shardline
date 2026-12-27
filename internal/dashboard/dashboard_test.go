@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +20,16 @@ import (
 	"github.com/HSley13/shardline/internal/pb"
 )
 
-type fakeSource struct{ sent []string }
+type fakeSource struct {
+	sent     []string
+	adaptive bool
+	resets   int
+	dir      string
+}
+
+func (f *fakeSource) SetAdaptive(on bool) { f.adaptive = on }
+func (f *fakeSource) Reset()              { f.resets++ }
+func (f *fakeSource) ResultsDir() string  { return f.dir }
 
 func (f *fakeSource) State() *pb.ClusterState {
 	return &pb.ClusterState{PlanEpoch: 3, Adaptive: true, Workers: []*pb.WorkerInfo{{WorkerId: 1, Name: "fast", AssignedRatio: 1}}}
@@ -132,5 +144,57 @@ func TestControl(t *testing.T) {
 	}
 	if len(src.sent) != 1 || src.sent[0] != "SLOW" {
 		t.Fatalf("actions reaching the source: %v", src.sent)
+	}
+}
+
+func TestModeResetAndScenarioRequireToken(t *testing.T) {
+	src := &fakeSource{}
+	srv := httptest.NewServer(Handler(src, Options{AdminToken: "secret"}))
+	defer srv.Close()
+	call := func(path, body string) int {
+		res, err := http.Post(srv.URL+path, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if got := call("/api/mode", `{"adaptive":true,"token":"nope"}`); got != http.StatusForbidden || src.adaptive {
+		t.Fatalf("mode with a wrong token: %d", got)
+	}
+	if got := call("/api/mode", `{"adaptive":true,"token":"secret"}`); got != http.StatusNoContent || !src.adaptive {
+		t.Fatalf("mode: %d adaptive=%v", got, src.adaptive)
+	}
+	if got := call("/api/reset", `{"token":"secret"}`); got != http.StatusNoContent || src.resets != 1 {
+		t.Fatalf("reset: %d resets=%d", got, src.resets)
+	}
+	// Without a showcase runner, scenarios are simply not there.
+	if got := call("/api/scenario", `{"name":"tour","token":"secret"}`); got != http.StatusNotFound {
+		t.Fatalf("scenario without a runner: %d", got)
+	}
+}
+
+func TestDownloadsOnlyServeKnownFiles(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "events.csv"), []byte("t_ms,type\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "secret.txt"), []byte("nope"), 0o644)
+	srv := httptest.NewServer(Handler(&fakeSource{dir: dir}, Options{}))
+	defer srv.Close()
+	get := func(path string) (int, string) {
+		res, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b)
+	}
+	if code, body := get("/api/download/events.csv"); code != 200 || !strings.HasPrefix(body, "t_ms") {
+		t.Fatalf("events.csv: %d %q", code, body)
+	}
+	for _, p := range []string{"/api/download/secret.txt", "/api/download/..%2fsecret.txt", "/api/download/throughput.csv"} {
+		if code, _ := get(p); code != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", p, code)
+		}
 	}
 }

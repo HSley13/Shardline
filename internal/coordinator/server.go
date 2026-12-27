@@ -16,6 +16,7 @@ import (
 	"github.com/HSley13/shardline/internal/config"
 	"github.com/HSley13/shardline/internal/dashboard"
 	"github.com/HSley13/shardline/internal/pb"
+	"github.com/HSley13/shardline/internal/showcase"
 )
 
 // Run listens on the configured addresses and serves until ctx ends.
@@ -62,7 +63,9 @@ func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) erro
 	go func() { errc <- gs.Serve(lis) }()
 	var hs *http.Server
 	if httpLis != nil {
-		hs = &http.Server{Handler: dashboard.Handler(c, dashboard.Options{AdminToken: c.cfg.AdminToken}), ReadHeaderTimeout: 5 * time.Second}
+		runner := showcase.New(c)
+		defer runner.Stop()
+		hs = &http.Server{Handler: dashboard.Handler(c, dashboard.Options{AdminToken: c.cfg.AdminToken, Showcase: runner}), ReadHeaderTimeout: 5 * time.Second}
 		go func() {
 			if err := hs.Serve(httpLis); !errors.Is(err, http.ErrServerClosed) {
 				errc <- err
