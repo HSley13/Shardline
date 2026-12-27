@@ -98,7 +98,7 @@ All screenshots come from a real local cluster: four workers with speeds 100, 60
 
 ![The "Slowdown and adaptation" scenario running](docs/screenshots/03-scenario-running.png)
 
-**What the charts show.** The slowed worker's throughput drops. Job latency jumps to about 700 ms, falls back to about 380 ms once the work is re-balanced (vertical line), and the worker's share returns after it heals.
+**Controls on the left, charts on the right.** On a wide screen the live charts stay beside the worker cards, so the effect of every button is visible without scrolling. Here the medium worker has just been slowed 3×: its throughput drops, job latency jumps from about 350 ms to about 860 ms, and falls back to about 420 ms once the work is re-balanced (vertical line).
 
 ![Throughput and latency charts during a slowdown](docs/screenshots/05-charts.png)
 
