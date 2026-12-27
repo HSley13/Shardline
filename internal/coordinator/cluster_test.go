@@ -275,8 +275,11 @@ func TestCrashMidJobIsReassigned(t *testing.T) {
 	victim := cl.addWorker("victim", 100, "")
 	cl.waitFor("3 workers", 10*time.Second, alive(3))
 
-	// Slow the victim down so its chunk is still running when it crashes.
-	cl.control("victim", pb.WorkerControl_SLOW, 50)
+	// Freeze the victim so its chunk is guaranteed to be unfinished when it
+	// crashes, however fast the machine. (Slowing it was not enough: on fast
+	// CI runners the chunk finished before the crash.) The crash comes well
+	// before the frozen worker would be suspected for missed heartbeats.
+	cl.control("victim", pb.WorkerControl_FREEZE, 0)
 	type out struct {
 		res *pb.JobResult
 		err error
