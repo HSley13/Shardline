@@ -52,6 +52,7 @@ type Job struct {
 	Epoch      uint64  `json:"epoch"`
 	Reassigned uint32  `json:"reassigned"`
 	OK         bool    `json:"ok"`
+	Accuracy   float64 `json:"accuracy"` // fraction of images classified correctly
 }
 
 // Sample is one second of history for the dashboard's charts.

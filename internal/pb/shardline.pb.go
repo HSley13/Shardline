@@ -1008,6 +1008,7 @@ type JobResult struct {
 	Timings          []*ChunkTiming         `protobuf:"bytes,4,rep,name=timings,proto3" json:"timings,omitempty"`
 	LatencyMs        float64                `protobuf:"fixed64,5,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
 	ReassignedChunks uint32                 `protobuf:"varint,6,opt,name=reassigned_chunks,json=reassignedChunks,proto3" json:"reassigned_chunks,omitempty"`
+	Accuracy         float64                `protobuf:"fixed64,7,opt,name=accuracy,proto3" json:"accuracy,omitempty"` // fraction of the job's images classified correctly
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1080,6 +1081,13 @@ func (x *JobResult) GetLatencyMs() float64 {
 func (x *JobResult) GetReassignedChunks() uint32 {
 	if x != nil {
 		return x.ReassignedChunks
+	}
+	return 0
+}
+
+func (x *JobResult) GetAccuracy() float64 {
+	if x != nil {
+		return x.Accuracy
 	}
 	return 0
 }
@@ -1464,7 +1472,7 @@ const file_shardline_proto_rawDesc = "" +
 	"\aattempt\x18\x05 \x01(\rR\aattempt\x12\x1d\n" +
 	"\n" +
 	"compute_ms\x18\x06 \x01(\x01R\tcomputeMs\x12\"\n" +
-	"\rround_trip_ms\x18\a \x01(\x01R\vroundTripMs\"\xdd\x01\n" +
+	"\rround_trip_ms\x18\a \x01(\x01R\vroundTripMs\"\xf9\x01\n" +
 	"\tJobResult\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\x04R\x05jobId\x12\x1c\n" +
 	"\tchecksums\x18\x02 \x03(\x02R\tchecksums\x12\x1d\n" +
@@ -1473,7 +1481,8 @@ const file_shardline_proto_rawDesc = "" +
 	"\atimings\x18\x04 \x03(\v2\x16.shardline.ChunkTimingR\atimings\x12\x1d\n" +
 	"\n" +
 	"latency_ms\x18\x05 \x01(\x01R\tlatencyMs\x12+\n" +
-	"\x11reassigned_chunks\x18\x06 \x01(\rR\x10reassignedChunks\"\xb6\x02\n" +
+	"\x11reassigned_chunks\x18\x06 \x01(\rR\x10reassignedChunks\x12\x1a\n" +
+	"\baccuracy\x18\a \x01(\x01R\baccuracy\"\xb6\x02\n" +
 	"\n" +
 	"WorkerInfo\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\rR\bworkerId\x12\x12\n" +

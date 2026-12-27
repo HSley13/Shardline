@@ -207,6 +207,9 @@ func TestJobResultMatchesLocalComputation(t *testing.T) {
 	if len(res.Timings) != 2 {
 		t.Fatalf("got %d chunk timings, want 2", len(res.Timings))
 	}
+	if res.Accuracy < 0.8 || res.Accuracy > 1 {
+		t.Fatalf("accuracy %v; the digit model should classify most images correctly", res.Accuracy)
+	}
 }
 
 func TestGracefulLeaveAndRejoin(t *testing.T) {

@@ -1,118 +1,188 @@
-// Package kernel is the stand-in for model inference: a stack of dense layers
-// applied to deterministic input vectors. It does real floating-point work,
-// so CPU contention genuinely slows it down, and its results are bit-identical
-// on every architecture, so any node's output can be verified by any other.
+// Package kernel is Shardline's inference workload: a trained neural network
+// (64 → 1024 → 512 → 10, ReLU) that recognises handwritten digits. The model
+// and its held-out test images are embedded in the binary (see
+// tools/train_digits.py), so every node can run and verify any job.
 //
-// Cross-architecture determinism needs two precautions:
+// A job's items are test images, picked deterministically from the job seed;
+// an item's result is the predicted digit. Predictions are bit-identical on
+// every architecture, so any node's output can be verified by any other:
 //   - every product is rounded with an explicit float32 conversion, which the
 //     Go spec guarantees prevents fusing a*b+c into one FMA instruction (arm64
 //     would otherwise fuse and amd64 would not);
-//   - the activation is softsign, x/(1+|x|), built only from exactly-rounded
-//     IEEE operations, instead of math.Tanh, whose result can differ by an ulp
-//     between architectures.
+//   - ReLU and argmax are exact, and ties go to the lowest digit.
 package kernel
 
 import (
+	_ "embed"
+	"encoding/binary"
+	"fmt"
 	"math"
 	"time"
 )
 
-const (
-	Dim    = 256
-	Layers = 8
+//go:embed model/digits.bin
+var modelBin []byte
 
-	modelSeed = 0x5348415244 // "SHARD"
-	// weightScale keeps pre-activations small; a power of two, so scaling is exact.
-	weightScale = 1.0 / 16
-)
+//go:embed model/digits_test.bin
+var dataBin []byte
 
-// RefItemsPerSecond is the single-thread throughput that maps to speed_score 100
-// when a worker measures itself with --speed auto (about an Apple M-series core).
-const RefItemsPerSecond = 2000
+// RefItemsPerSecond is the single-thread throughput that maps to speed_score
+// 100 when a worker measures itself with --speed auto (about an Apple M1 core).
+const RefItemsPerSecond = 1800
 
-// Model holds the fixed weights shared by every node.
-type Model struct {
-	w [Layers][]float32 // Dim×Dim, row-major
-	b [Layers][]float32 // Dim
+type layer struct {
+	in, out int
+	w       []float32 // out × in, one row per output neuron
+	b       []float32
 }
 
-// Default is the model every node uses. It is generated from a fixed seed, so
-// no weights need to be shipped.
-var Default = NewModel()
+// Model is a trained fully connected network.
+type Model struct{ layers []layer }
 
-func NewModel() *Model {
+// Dataset holds the held-out test images (8×8, pixel values 0–16) and labels.
+type Dataset struct {
+	dim    int
+	pixels []uint8
+	labels []uint8
+}
+
+// Default is the model every node uses; Digits is the image set jobs draw from.
+var (
+	Default = mustLoadModel(modelBin)
+	Digits  = mustLoadDataset(dataBin)
+)
+
+func mustLoadModel(b []byte) *Model {
+	r := reader{b: b}
+	if r.str(4) != "SHDM" || r.u32() != 1 {
+		panic("kernel: bad model file")
+	}
 	m := &Model{}
-	s := uint64(modelSeed)
-	for l := range Layers {
-		m.w[l] = make([]float32, Dim*Dim)
-		for i := range m.w[l] {
-			m.w[l][i] = unitFloat(&s) * weightScale
-		}
-		m.b[l] = make([]float32, Dim)
-		for i := range m.b[l] {
-			m.b[l][i] = unitFloat(&s) * weightScale
-		}
+	for range r.u32() {
+		l := layer{in: int(r.u32()), out: int(r.u32())}
+		l.w, l.b = r.f32s(l.in*l.out), r.f32s(l.out)
+		m.layers = append(m.layers, l)
+	}
+	if r.err != nil || len(m.layers) == 0 {
+		panic(fmt.Sprintf("kernel: bad model file: %v", r.err))
 	}
 	return m
 }
 
-// Input writes item k of the job with the given seed into dst (len Dim).
+func mustLoadDataset(b []byte) *Dataset {
+	r := reader{b: b}
+	if r.str(4) != "SHDD" || r.u32() != 1 {
+		panic("kernel: bad dataset file")
+	}
+	n, dim := int(r.u32()), int(r.u32())
+	d := &Dataset{dim: dim, pixels: r.bytes(n * dim), labels: r.bytes(n)}
+	if r.err != nil || n == 0 {
+		panic(fmt.Sprintf("kernel: bad dataset file: %v", r.err))
+	}
+	return d
+}
+
+// Len is the number of test images.
+func (d *Dataset) Len() int { return len(d.labels) }
+
+// Dim is the number of inputs per image.
+func (d *Dataset) Dim() int { return d.dim }
+
+// index maps (job seed, item) to a test image, so consecutive items of a job
+// are consecutive images, starting at a seed-dependent offset.
+func (d *Dataset) index(jobSeed uint64, item uint32) int {
+	n := uint64(d.Len())
+	return int((jobSeed%n + uint64(item)) % n)
+}
+
+// Input writes the pixels of item k of a job, scaled to [0, 1], into dst.
 func Input(jobSeed uint64, item uint32, dst []float32) {
-	s := jobSeed ^ (uint64(item)+1)*0x9E3779B97F4A7C15
-	for i := range dst[:Dim] {
-		dst[i] = unitFloat(&s)
+	d := Digits
+	px := d.pixels[d.index(jobSeed, item)*d.dim:][:d.dim]
+	for i, v := range px {
+		dst[i] = float32(v) / 16 // exact: a power of two
 	}
 }
 
-// Infer runs x through every layer and returns the checksum of the output.
-// x and tmp must have length Dim; both are overwritten.
-func (m *Model) Infer(x, tmp []float32) float32 {
-	x, tmp = x[:Dim], tmp[:Dim]
-	for l := range Layers {
-		w, b := m.w[l], m.b[l]
-		for i := range Dim {
-			row := w[i*Dim : (i+1)*Dim]
-			acc := b[i]
-			for j, xj := range x {
-				acc += float32(row[j] * xj)
-			}
-			tmp[i] = acc / (1 + abs32(acc))
+// Label is the true digit of item k of a job.
+func Label(jobSeed uint64, item uint32) int {
+	return int(Digits.labels[Digits.index(jobSeed, item)])
+}
+
+// Accuracy is the fraction of a job's predictions, for items [0, len(preds)),
+// that match the true labels.
+func Accuracy(jobSeed uint64, preds []float32) float64 {
+	if len(preds) == 0 {
+		return 0
+	}
+	ok := 0
+	for k, p := range preds {
+		if int(p) == Label(jobSeed, uint32(k)) {
+			ok++
 		}
-		x, tmp = tmp, x
 	}
-	var sum float32
-	for _, v := range x {
-		sum += v
-	}
-	return sum
+	return float64(ok) / float64(len(preds))
 }
 
-// Processor computes item ranges with an emulated speed. It keeps scratch
-// buffers, so each goroutine needs its own.
+// Processor runs the model on item ranges with an emulated speed. It keeps
+// scratch buffers, so each goroutine needs its own.
 type Processor struct {
-	m      *Model
-	x, tmp []float32
-	debt   float64 // fractional extra work carried between items
-	sink   float32 // keeps the discarded extra work observable
+	m    *Model
+	x    []float32
+	acts [][]float32 // one activation buffer per layer
+	debt float64     // fractional extra work carried between items
+	sink float32     // keeps the discarded extra work observable
 }
 
 func NewProcessor(m *Model) *Processor {
-	return &Processor{m: m, x: make([]float32, Dim), tmp: make([]float32, Dim)}
+	p := &Processor{m: m, x: make([]float32, m.layers[0].in)}
+	for _, l := range m.layers {
+		p.acts = append(p.acts, make([]float32, l.out))
+	}
+	return p
 }
 
-// Run computes the checksums of items [begin, end) of a job into out.
+// infer classifies p.x and returns the predicted digit.
+func (p *Processor) infer() int {
+	in := p.x
+	last := len(p.m.layers) - 1
+	for li, l := range p.m.layers {
+		out := p.acts[li]
+		for o := range l.out {
+			row := l.w[o*l.in : (o+1)*l.in]
+			acc := l.b[o]
+			for i, v := range in {
+				acc += float32(row[i] * v)
+			}
+			if li < last && acc < 0 {
+				acc = 0 // ReLU on hidden layers
+			}
+			out[o] = acc
+		}
+		in = out
+	}
+	best := 0
+	for c, v := range in {
+		if v > in[best] {
+			best = c
+		}
+	}
+	return best
+}
+
+// Run classifies items [begin, end) of a job and writes the predicted digits
+// (as float32) into out.
 //
-// factor ≥ 1 emulates a slower machine: for every item, the real result is
-// computed once and then (factor − 1) times as much identical work is done and
+// factor ≥ 1 emulates a slower machine: for every item, the real prediction is
+// made once and then (factor − 1) times as much identical work is done and
 // thrown away. Results never depend on factor.
 func (p *Processor) Run(jobSeed uint64, begin, end uint32, factor float64, out []float32) {
 	extra := max(factor-1, 0)
 	for k := begin; k < end; k++ {
 		Input(jobSeed, k, p.x)
-		out[k-begin] = p.m.Infer(p.x, p.tmp)
+		out[k-begin] = float32(p.infer())
 		for p.debt += extra; p.debt >= 1; p.debt-- {
-			Input(jobSeed, k, p.x)
-			p.sink += p.m.Infer(p.x, p.tmp)
+			p.sink += float32(p.infer())
 		}
 	}
 }
@@ -130,19 +200,33 @@ func Benchmark(m *Model, d time.Duration) float64 {
 	return float64(items) / time.Since(start).Seconds()
 }
 
-// splitmix64 is a small, well-mixed, portable PRNG.
-func splitmix64(s *uint64) uint64 {
-	*s += 0x9E3779B97F4A7C15
-	z := *s
-	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
-	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
-	return z ^ (z >> 31)
+// reader decodes the little-endian model and dataset files.
+type reader struct {
+	b   []byte
+	err error
 }
 
-// unitFloat returns a value in [-1, 1) with 24 bits of precision, exactly
-// representable as float32.
-func unitFloat(s *uint64) float32 {
-	return float32(int32(splitmix64(s)>>40)-(1<<23)) / (1 << 23)
+func (r *reader) take(n int) []byte {
+	if r.err != nil || n < 0 || n > len(r.b) {
+		if r.err == nil {
+			r.err = fmt.Errorf("truncated file")
+		}
+		return make([]byte, max(n, 0))
+	}
+	v := r.b[:n]
+	r.b = r.b[n:]
+	return v
 }
 
-func abs32(x float32) float32 { return math.Float32frombits(math.Float32bits(x) &^ (1 << 31)) }
+func (r *reader) str(n int) string   { return string(r.take(n)) }
+func (r *reader) u32() uint32        { return binary.LittleEndian.Uint32(r.take(4)) }
+func (r *reader) bytes(n int) []byte { return r.take(n) }
+
+func (r *reader) f32s(n int) []float32 {
+	raw := r.take(4 * n)
+	out := make([]float32, n)
+	for i := range out {
+		out[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[4*i:]))
+	}
+	return out
+}

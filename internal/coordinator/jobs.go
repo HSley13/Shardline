@@ -10,6 +10,7 @@ import (
 
 	"github.com/HSley13/shardline/internal/assembler"
 	"github.com/HSley13/shardline/internal/eventlog"
+	"github.com/HSley13/shardline/internal/kernel"
 	"github.com/HSley13/shardline/internal/pb"
 	"github.com/HSley13/shardline/internal/scheduler"
 )
@@ -95,7 +96,11 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 	timings, reassigned := j.timings, j.reassigned
 	c.mu.Unlock()
 	latency := msSince(j.start)
-	c.rec.Job(eventlog.Job{UnixMs: time.Now().UnixMilli(), ID: j.id, LatencyMs: latency, Epoch: j.epoch, Reassigned: reassigned, OK: j.err == nil})
+	var accuracy float64
+	if j.err == nil {
+		accuracy = kernel.Accuracy(j.seed, j.asm.Result())
+	}
+	c.rec.Job(eventlog.Job{UnixMs: time.Now().UnixMilli(), ID: j.id, LatencyMs: latency, Epoch: j.epoch, Reassigned: reassigned, OK: j.err == nil, Accuracy: accuracy})
 	if j.err != nil {
 		return nil, status.Error(codes.Aborted, j.err.Error())
 	}
@@ -106,6 +111,7 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 		Timings:          timings,
 		LatencyMs:        latency,
 		ReassignedChunks: reassigned,
+		Accuracy:         accuracy,
 	}, nil
 }
 
