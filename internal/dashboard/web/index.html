@@ -174,6 +174,25 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 .banner .step { margin: 6px 0 8px; font-size: 15px; }
 .progress { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
 .progress div { height: 100%; background: var(--ink-2); width: 0; transition: width .5s linear; }
+.live { margin-top: 12px; display: none; border-left: 3px solid var(--s1); }
+.live .row1 { display: flex; align-items: baseline; gap: 10px; }
+.live .title { font-weight: 600; font-size: 15px; }
+.live .ago { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.live .next { margin: 10px 0 12px; padding: 8px 10px; border-radius: 6px; background: var(--wash); font-size: 13px; }
+.live .cmpgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+.live .lv { border: 1px solid var(--grid); border-radius: 8px; padding: 8px 10px; }
+.live .lv .k { color: var(--muted); font-size: 11px; }
+.live .lv .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.live .lv .was { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.live .lv .d { font-size: 12px; font-weight: 600; margin-left: 4px; }
+.live h4 { font-size: 12px; color: var(--ink-2); font-weight: 600; margin: 14px 0 6px; }
+.live ol { list-style: none; margin: 0; padding: 0; font-size: 12px; max-height: 260px; overflow-y: auto; }
+.live li { display: grid; grid-template-columns: 58px 16px 1fr; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--grid); }
+.live li .at { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.live li .txt { color: var(--ink); word-break: break-word; }
+.live li.new { animation: flash 1.6s ease-out; }
+@keyframes flash { from { background: var(--wash); } to { background: transparent; } }
+.tooltip .pin { color: var(--muted); font-size: 11px; margin-top: 4px; }
 .results { margin-top: 12px; display: none; }
 .results h3 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
 .results .note { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
@@ -282,6 +301,13 @@ button.primary:hover { opacity: .85; background: var(--ink); }
       <div class="row1"><span class="title" id="bannerTitle"></span><span class="spacer"></span><button type="button" id="stopBtn" data-i18n="stop">Stop</button></div>
       <div class="step" id="bannerStep"></div>
       <div class="progress"><div id="bannerProgress"></div></div>
+    </div>
+    <div class="card live" id="live" aria-live="polite">
+      <div class="row1"><span class="title" id="liveTitle"></span><span class="ago" id="liveAgo"></span><span class="spacer"></span><button type="button" id="liveClose" data-i18n="close">Close</button></div>
+      <div class="next" id="liveNext"></div>
+      <div class="cmpgrid" id="liveCmp"></div>
+      <h4 data-i18n="live_timeline">What happened, in order</h4>
+      <ol id="liveTimeline"></ol>
     </div>
     <div class="card results" id="results" aria-live="polite">
       <h3 id="resultsTitle"></h3>
@@ -709,6 +735,8 @@ function render(s) {
   $("modeAdaptive").setAttribute("aria-pressed", String(st.adaptive));
   $("modeStatic").setAttribute("aria-pressed", String(!st.adaptive));
   renderShowcase(s);
+  liveF = liveFocus(s);
+  renderLive(s);
 
   renderWorkers(workers);
   renderThroughput(workers, s);
@@ -759,6 +787,7 @@ function renderWorkers(workers) {
     const st = STATUS[w.state] || STATUS.DEAD;
     const color = `var(${slotFor(w.name)})`;
     c.node.className = "card worker" + (w.state === "DEAD" ? " dead" : "");
+    c.node.style.outline = liveF && liveF.worker === w.name ? `2px solid ${color}` : "";
     c.dot.style.background = color;
     c.icon.textContent = st.icon; c.icon.style.color = `var(${st.color})`;
     c.status.textContent = t(st.label);
@@ -933,6 +962,13 @@ function reshardMarkers(s) {
   }));
 }
 
+function commandMarkers(s) {
+  return s.events.filter((e) => e.type === "CONTROL").map((e) => {
+    const a = (e.details.match(/action=(\w+)/) || [])[1];
+    return { t: e.unixMs, label: t("cmd_marker", { action: t(ACTION_KEY[a] || a), worker: e.worker }) };
+  });
+}
+
 function renderThroughput(workers, s) {
   const t1 = s.now, t0 = t1 - WINDOW_MS;
   const seen = new Set(s.history.flatMap((h) => Object.keys(h.itemsPerS || {})));
@@ -942,7 +978,7 @@ function renderThroughput(workers, s) {
     points: s.history.map((h) => ({ t: h.unixMs, v: h.itemsPerS && h.itemsPerS[n] != null ? h.itemsPerS[n] : null })),
   }));
   $("tpLegend").replaceChildren(...series.map((sr) => el("span", {}, el("i", { style: { background: sr.color } }), sr.name)));
-  lineChart($("tpPlot"), { series, t0, t1, markers: reshardMarkers(s), unit: "images/s" });
+  lineChart($("tpPlot"), { series, t0, t1, markers: reshardMarkers(s), commands: commandMarkers(s), unit: "images/s" });
   $("tpTable").replaceChildren(
     el("tr", {}, el("th", { textContent: t("col_worker") }), el("th", { className: "num", textContent: t("col_ips") }), el("th", { className: "num", textContent: t("col_measured") }), el("th", { className: "num", textContent: t("col_assigned") })),
     ...workers.map((w) => el("tr", {}, el("td", { textContent: w.name }), el("td", { className: "num", textContent: fmtNum(w.itemsPerS) }),
@@ -958,7 +994,7 @@ function renderLatency(s) {
     if (h.latencyMs) prev = h.latencyMs;
     if (h.failed) failed.push({ t: h.unixMs, v: h.latencyMs || prev });
   }
-  lineChart($("latPlot"), { series: [{ name: t("latency"), color: css("--latency"), points }], t0, t1, markers: reshardMarkers(s), unit: "ms", failed });
+  lineChart($("latPlot"), { series: [{ name: t("latency"), color: css("--latency"), points }], t0, t1, markers: reshardMarkers(s), commands: commandMarkers(s), unit: "ms", failed });
   $("latTable").replaceChildren(
     el("tr", {}, el("th", { textContent: t("col_job") }), el("th", { textContent: t("col_finished") }), el("th", { className: "num", textContent: t("col_latency") }), el("th", { className: "num", textContent: t("col_reassigned") }), el("th", { textContent: t("col_result") })),
     ...s.jobs.slice(-10).reverse().map((j) => el("tr", {}, el("td", { textContent: j.id }), el("td", { className: "time", textContent: fmtTime(j.unixMs) }),
@@ -967,7 +1003,7 @@ function renderLatency(s) {
 }
 
 // ---- events ------------------------------------------------------------
-const EVENT_ICON = { SUSPECTED: ["▲", "--warning"], DEAD: ["✕", "--critical"], JOB_FAILED: ["✕", "--critical"], RECOVERED: ["●", "--good"], WORKER_JOINED: ["●", "--good"] };
+const EVENT_ICON = { SUSPECTED: ["▲", "--warning"], DEAD: ["✕", "--critical"], JOB_FAILED: ["✕", "--critical"], RECOVERED: ["●", "--good"], WORKER_JOINED: ["●", "--good"], CONTROL: ["▶", "--s1"] };
 function renderEvents(events) {
   // Scenario steps are narrated in the showcase banner; keep only start/end here.
   const shown = events.filter((e) => !(e.type === "SCENARIO" && e.details.startsWith("step ")));
@@ -982,6 +1018,181 @@ function renderEvents(events) {
   }));
 }
 
+
+// ---- live effect -------------------------------------------------------
+// After a command, or while a scenario runs, this panel says what was done,
+// compares the numbers just before with now, lists every reaction in order
+// and explains what the cluster is waiting for next. Everything comes from
+// the shared event log, so every viewer sees the same story.
+const FOCUS_MS = 5 * 60 * 1000;
+const ACTION_KEY = { SLOW: "a_slow", FAST: "a_fast", FREEZE: "a_freeze", CRASH: "a_crash", HEAL: "a_heal" };
+let liveF = null, dismissedAt = 0, liveSeen = new Set();
+
+function liveFocus(s) {
+  const sc = s.showcase && s.showcase.status;
+  let focus = null, scen = null;
+  for (const e of s.events) {
+    if (e.type === "START") { focus = scen = null; continue; }
+    if (e.type === "SCENARIO") {
+      const m = e.details.match(/^(start|done|stopped|failed) (\w+)/);
+      if (m && m[1] === "start") focus = scen = { kind: "scenario", name: m[2], since: e.unixMs, worker: "" };
+      else if (m && scen) { scen.endMs = e.unixMs; scen.outcome = m[1]; scen.err = e.details.replace(/^failed \w+:\s*/, ""); scen = null; }
+      const w = e.details.match(/^step \S+.*\bworker (\S+)/);
+      if (w && scen) scen.worker = w[1];
+    } else if (e.type === "CONTROL" && !scen) {
+      const action = (e.details.match(/action=(\w+)/) || [])[1];
+      focus = { kind: "control", action, factor: +((e.details.match(/factor=([\d.]+)/) || [])[1] || 0), worker: e.worker, since: e.unixMs };
+    }
+  }
+  // A long scenario can push its start out of the snapshot's events.
+  if (sc && sc.running && (!focus || focus.kind !== "scenario")) {
+    focus = { kind: "scenario", name: sc.scenario, since: sc.startedMs, worker: (sc.args || {}).worker || "" };
+  }
+  if (!focus || focus.since <= dismissedAt) return null;
+  const live = focus.kind === "scenario" && !focus.endMs;
+  if (!live && s.now - (focus.endMs || focus.since) > FOCUS_MS) return null;
+  return focus;
+}
+
+const medianOf = (a) => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+const latencyIn = (s, from, to) => medianOf(s.history.filter((h) => h.unixMs > from && h.unixMs <= to && h.latencyMs).map((h) => h.latencyMs));
+function sampleAt(s, at) { let v = null; for (const h of s.history) { if (h.unixMs > at) break; v = h; } return v; }
+function moves(e) { return [...e.details.matchAll(/(\S+?):([\d.]+)→([\d.]+)/g)].map((m) => ({ name: m[1], from: +m[2] / 100, to: +m[3] / 100 })); }
+function assignedBefore(s, name, at) {
+  let v = null;
+  for (const e of s.events) { if (e.unixMs >= at) break; if (e.type === "RESHARD") { const m = moves(e).find((x) => x.name === name); if (m) v = m.to; } }
+  return v;
+}
+const secsSince = (f, e) => ((e.unixMs - f.since) / 1000).toFixed(1);
+const fmtAgo = (ms) => { const sec = Math.max(0, Math.round(ms / 1000)); return sec < 60 ? sec + " s" : Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0") + " min"; };
+
+function liveNext(f, s, w, after) {
+  const name = f.worker, find = (type) => after.find((e) => e.type === type && e.worker === name);
+  if (!w && f.action !== "CRASH") return t("nx_gone", { worker: name });
+  const reshard = after.find((e) => e.type === "RESHARD" && moves(e).some((m) => m.name === name) && /reason=DRIFT/.test(e.details));
+  const share = reshard && moves(reshard).find((m) => m.name === name);
+  switch (f.action) {
+    case "SLOW": case "FAST":
+      if (!s.state.adaptive) return t("nx_static", { worker: name });
+      if (share) return t("nx_rebalanced", { worker: name, secs: secsSince(f, reshard), from: fmtPct(share.from), to: fmtPct(share.to) });
+      return t(w.drift > 0.2 ? "nx_wait_drift" : "nx_window", { worker: name, drift: (100 * w.drift).toFixed(0) + " %" });
+    case "FREEZE": {
+      const dead = find("DEAD"), susp = find("SUSPECTED");
+      if (dead) return t("nx_freeze_dead", { worker: name, secs: secsSince(f, dead) });
+      if (susp) return t("nx_freeze_susp", { worker: name, secs: secsSince(f, susp), left: Math.max(0, 10 - (s.now - f.since) / 1000).toFixed(0) });
+      return t("nx_freeze_wait", { worker: name, secs: ((s.now - f.since) / 1000).toFixed(0) });
+    }
+    case "CRASH": {
+      const back = find("WORKER_JOINED"), dead = find("DEAD");
+      if (back) return t("nx_crash_back", { worker: name, secs: secsSince(f, back) });
+      if (dead) return t("nx_crash_dead", { worker: name, secs: secsSince(f, dead) });
+      return t("nx_crash_susp", { worker: name });
+    }
+    case "HEAL": {
+      const rec = find("RECOVERED");
+      if (w.state !== "ALIVE") return t("nx_heal_wait", { worker: name });
+      if (share) return t("nx_heal_share", { worker: name, secs: secsSince(f, reshard), from: fmtPct(share.from), to: fmtPct(share.to) });
+      if (rec) return t("nx_heal_rec", { worker: name, secs: secsSince(f, rec) });
+      return t("nx_heal_drift", { worker: name });
+    }
+  }
+  return "";
+}
+
+function timelineText(e) {
+  switch (e.type) {
+    case "CONTROL": {
+      const a = (e.details.match(/action=(\w+)/) || [])[1];
+      return t("tl_control", { action: t(ACTION_KEY[a] || a), worker: e.worker });
+    }
+    case "RESHARD":
+      return t("tl_reshard", { reason: reasonText((e.details.match(/reason=(\S+)/) || [, ""])[1]),
+        moves: moves(e).map((m) => `${m.name} ${fmtPct(m.from)} → ${fmtPct(m.to)}`).join(" · ") });
+    case "REASSIGN": {
+      const to = [...((e.details.match(/to=\[(.*)\]/) || [, ""])[1]).matchAll(/([\w.-]+)\[/g)].map((m) => m[1]);
+      return t("tl_reassign", { worker: e.worker, range: (e.details.match(/items=(\[\d+,\d+\))/) || [, ""])[1], job: (e.details.match(/job=(\d+)/) || [, ""])[1], to: to.join(", ") });
+    }
+    case "SCENARIO": {
+      const m = e.details.match(/^step (\S+)(.*)$/);
+      if (m) { const kv = m[2].trim().split(/\s+/), args = {}; for (let i = 0; i + 1 < kv.length; i += 2) args[kv[i]] = kv[i + 1]; return t("st_" + m[1], args); }
+      return t("ev_SCENARIO") + ": " + e.details;
+    }
+    case "SUSPECTED": case "DEAD": case "RECOVERED": case "WORKER_JOINED": case "WORKER_LEFT":
+      return t("tl_worker", { type: t("ev_" + e.type), worker: e.worker, details: e.details });
+  }
+  return t("ev_" + e.type) + (e.details ? ": " + e.details : "");
+}
+
+function renderLive(s) {
+  const f = liveF, box = $("live");
+  box.style.display = f ? "block" : "none";
+  if (!f) return;
+  const w = s.state.workers.find((x) => x.name === f.worker);
+  const sc = s.showcase && s.showcase.status;
+  $("liveTitle").textContent = f.kind === "scenario" ? t("live_scenario", { name: t("sc_" + f.name) })
+    : t("live_control", { action: t(ACTION_KEY[f.action] || f.action), worker: f.worker });
+  $("liveAgo").textContent = f.endMs ? t("live_ended", { t: fmtAgo(s.now - f.endMs) }) : t("live_ago", { t: fmtAgo(s.now - f.since) });
+  box.style.borderLeftColor = f.worker ? `var(${slotFor(f.worker)})` : "var(--s1)";
+
+  const after = s.events.filter((e) => e.unixMs >= f.since - 50 && (!f.endMs || e.unixMs <= f.endMs + 50));
+  const running = f.kind === "scenario" && sc && sc.running;
+  const next = f.kind === "control" ? liveNext(f, s, w, after)
+    : running ? "" // the banner right above already narrates the current step
+    : f.outcome ? t("nx_sc_" + f.outcome, { err: f.err }) : "";
+  $("liveNext").textContent = next;
+  $("liveNext").style.display = next ? "block" : "none";
+
+  // Before = the 20 s up to the command; now = the last 5 s (or the end of the scenario).
+  const end = f.endMs || s.now;
+  const before = sampleAt(s, f.since - 1), nowS = sampleAt(s, end);
+  const cards = [];
+  const card = (k, now, was, better, counted) => {
+    let d = null;
+    if (counted && now != null && was != null && now - was !== 0) {
+      d = el("span", { className: "d", textContent: (now - was > 0 ? "+" : "") + (now - was), style: { color: "var(--ink-2)" } });
+    } else if (!counted && now != null && was != null && was > 0) {
+      const pct = 100 * (now - was) / was;
+      if (Math.abs(pct) >= 3) d = el("span", { className: "d", textContent: (pct > 0 ? "+" : "") + pct.toFixed(0) + "%",
+        style: { color: better == null ? "var(--ink-2)" : `var(${(pct > 0) === better ? "--good" : "--critical"})` } });
+    }
+    cards.push(el("div", { className: "lv" }, el("div", { className: "k", textContent: k }),
+      el("div", {}, el("span", { className: "v", textContent: now == null ? "–" : now.text }), ...(d ? [d] : [])),
+      el("div", { className: "was", textContent: t("lv_was", { v: was == null ? "–" : was.text }) })));
+  };
+  const val = (v, fmt) => v == null ? null : Object.assign(new Number(v), { text: fmt(v) });
+  const ms = (v) => Math.round(v) + " ms";
+  card(t("lv_latency"), val(latencyIn(s, end - 5000, end), ms), val(latencyIn(s, f.since - 20000, f.since), ms), false);
+  if (f.worker) {
+    const wasIps = before && before.itemsPerS ? before.itemsPerS[f.worker] : null;
+    const nowIps = f.endMs ? (nowS && nowS.itemsPerS ? nowS.itemsPerS[f.worker] : null) : (w && w.state !== "DEAD" ? w.itemsPerS : null);
+    card(t("lv_ips", { worker: f.worker }), val(nowIps, fmtNum), val(wasIps, fmtNum), true);
+    card(t("lv_share", { worker: f.worker }), val(w ? w.assignedRatio : null, fmtPct), val(assignedBefore(s, f.worker, f.since), fmtPct), null);
+    const st = w ? STATUS[w.state] || STATUS.DEAD : null;
+    cards.push(el("div", { className: "lv" }, el("div", { className: "k", textContent: t("lv_state", { worker: f.worker }) }),
+      el("div", { className: "v", textContent: st ? st.icon + " " + t(st.label) : "–", style: { color: st ? `var(${st.color})` : "" } }),
+      el("div", { className: "was", textContent: w ? t("col_measured") + " " + (w.actualRatio > 0 ? fmtPct(w.actualRatio) : "–") : " " })));
+  }
+  const total = (h) => h && h.itemsPerS ? Object.values(h.itemsPerS).reduce((a, b) => a + b, 0) : null;
+  card(t("lv_total"), val(total(nowS), fmtNum), val(total(before), fmtNum), true);
+  const epochBefore = (() => { let v = null; for (const e of s.events) { if (e.unixMs >= f.since) break; v = e.epoch; } return v; })();
+  card(t("lv_epoch"), val(s.state.planEpoch, String), val(epochBefore, String), null, true);
+  $("liveCmp").replaceChildren(...cards);
+
+  const rows = after.filter((e) => !(e.type === "SCENARIO" && /^(start|done) /.test(e.details) && f.kind === "scenario")).slice(-40);
+  const list = $("liveTimeline");
+  const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+  list.replaceChildren(...rows.map((e) => {
+    const icon = EVENT_ICON[e.type], id = e.unixMs + e.type + e.worker + e.details;
+    const li = el("li", { className: liveSeen.has(id) ? "" : "new" },
+      el("span", { className: "at", textContent: "+" + ((e.unixMs - f.since) / 1000).toFixed(1) + " s" }),
+      el("span", { textContent: icon ? icon[0] : "·", style: { color: icon ? `var(${icon[1]})` : "var(--muted)" } }),
+      el("span", { className: "txt", textContent: timelineText(e) }));
+    liveSeen.add(id);
+    return li;
+  }));
+  if (stick) list.scrollTop = list.scrollHeight;
+}
+$("liveClose").addEventListener("click", () => { if (liveF) dismissedAt = liveF.since; liveF = null; $("live").style.display = "none"; });
 
 // ---- showcase ----------------------------------------------------------
 const fmtDur = (ms) => ms >= 90000 ? t("about_min", { n: Math.round(ms / 60000 * 2) / 2 }) : t("about_s", { n: Math.round(ms / 1000) });
