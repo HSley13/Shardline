@@ -49,6 +49,7 @@ A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 
 - **Throughput over time** per worker, and **job latency** over time. A grey line marks each re-balance and a dashed blue line each command. Hover to read the values, which keep updating while the pointer rests; click to pin the tooltip.
 - **Events:** commands, joins, re-balances, reassigned work, suspicions, deaths and recoveries, with timestamps.
 - **A live panel** after every command or scenario: the numbers just before compared with now, every reaction in order with its time since the command, and what the cluster is waiting for next (for example, "suspected after 6.5 s; declared dead at 10 s — in 3 s").
+- **The AI at work:** the images of the last job, each framed in the colour of the worker that classified it, with the model's answer (mistakes in red); and a pad where you **draw a digit**. Your drawing is sent to every worker, each classifies it with its own copy of the model, and the page shows every answer, how long each machine took, and the model's confidence.
 - **Fault buttons** on every worker:
 
 | Button      | What it simulates                           | What happens next                                                                                                                                       |
@@ -118,6 +119,10 @@ All screenshots come from a real local cluster: four workers with speeds 100, 60
 **Static vs adaptive.** The same 3× slowdown, first with a fixed plan, then with re-balancing. The measured latencies are shown next to the best any plan could do.
 
 ![Static vs adaptive results](docs/screenshots/08-results-compare.png)
+
+**The AI at work.** The last job's images, each framed in its worker's colour, with every mistake of the job in red; and a hand-drawn 7, classified by all four workers, which agree, with each machine's compute and round-trip time and the model's confidence.
+
+![The AI at work: classified images and a drawn digit](docs/screenshots/12-ai.png)
 
 **繁體中文 and phones.** The whole page is translated, and it works on a phone, in light or dark mode.
 
@@ -213,6 +218,7 @@ Every role is a subcommand of one executable (`bin/shardline` after `make`):
 | `token` | print the admin token for `shardline ctl` |
 | `start` / `standby` | begin a fresh run now / pause until someone presses Start |
 | `tunnel` | store a Cloudflare tunnel token and run `cloudflared` with the cluster |
+| `join` | run a worker on **this** machine that joins the host's cluster, with its real speed measured (Ctrl-C to leave) |
 | `logs` | follow the logs |
 | `restart` / `down` | restart every container / stop the cluster (results are kept) |
 
@@ -283,6 +289,8 @@ The other `deploy.sh` commands are listed under [Commands](#deploying-deploydepl
 **Ports and access.** Both ports bind to `127.0.0.1` on the host, so nothing is exposed directly. To share the dashboard, use a Cloudflare tunnel. If `cloudflared` already runs on the host, point a public hostname at `http://localhost:7473`. Otherwise, `deploy.sh <host> tunnel` asks for a tunnel token and runs `cloudflared` alongside the cluster; in that case set the hostname's service to `http://coordinator:7473`. Visitors must sign in. Creating an account needs the invite code (`deploy.sh <host> invite`), which `deploy.sh up` generates on the first deploy; accounts are kept in `~/shardline/data` on the host.
 
 **What a visitor can reach.** Only the dashboard. A tunnel publishes that one port, never SSH. Without signing in, the dashboard offers only the sign-in page and a health check. Signed in, it offers only the named actions above, and it runs no commands on the host. To limit who can even open the page, put the hostname behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) with an email allow-list.
+
+**Adding a real machine.** `deploy/deploy.sh <host> join` runs a worker on your own computer that joins the cluster on the host, next to its four containers. It reaches the coordinator through an SSH tunnel, so no port is opened and only someone who can log in to the host can add a machine. Instead of an emulated speed, the worker measures its own (`--speed auto`), and the dashboard marks it *real machine*. On a Raspberry Pi 5, a laptop with an Apple M1 measured about 1,700 images per second against about 850 for the Pi's fastest container, and the scheduler gave it about 47 % of the work. *Crash* on its card restarts it after 15 s, like the containers; Ctrl-C makes it leave cleanly. `WORKER_NAME` (default `laptop`) and `WORKER_THREADS` (default 1) change its name and how many cores it uses.
 
 **Load on the host.** The client pauses 500 ms between jobs (`JOB_INTERVAL` in the host's `~/shardline/.env`). Where Docker supports CPU quotas, each container is also capped (`WORKER_CPUS`, default 0.5 of a core). Extra SSH options go in `SSH_OPTS`, for example `SSH_OPTS="-p 2222" deploy/deploy.sh …`.
 
