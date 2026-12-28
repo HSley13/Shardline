@@ -204,20 +204,34 @@ func (r *Runner) execute(sc *scenario, x *run) {
 
 func (r *Runner) scaled(d time.Duration) time.Duration { return time.Duration(float64(d) * r.scale) }
 
-// aliveBySpeed lists alive workers, fastest declared speed first.
+// aliveBySpeed lists alive workers, fastest first: by measured throughput
+// when every one of them has been measured, otherwise by declared speed.
+// Measured throughput is what makes a real machine comparable with emulated
+// ones, whose declared scores are relative to their own host.
 func aliveBySpeed(st *pb.ClusterState) []string {
-	ws := make([]*pb.WorkerInfo, 0, len(st.Workers))
-	for _, w := range st.Workers {
-		if w.State == pb.WorkerState_ALIVE {
-			ws = append(ws, w)
-		}
-	}
-	sort.SliceStable(ws, func(i, j int) bool { return ws[i].SpeedScore > ws[j].SpeedScore })
+	ws, speed := alive(st)
+	sort.SliceStable(ws, func(i, j int) bool { return speed(ws[i]) > speed(ws[j]) })
 	names := make([]string, len(ws))
 	for i, w := range ws {
 		names[i] = w.Name
 	}
 	return names
+}
+
+// alive returns the alive workers and how to compare their speeds.
+func alive(st *pb.ClusterState) ([]*pb.WorkerInfo, func(*pb.WorkerInfo) float64) {
+	ws := make([]*pb.WorkerInfo, 0, len(st.Workers))
+	measured := true
+	for _, w := range st.Workers {
+		if w.State == pb.WorkerState_ALIVE {
+			ws = append(ws, w)
+			measured = measured && w.ItemsPerS > 0
+		}
+	}
+	if measured {
+		return ws, func(w *pb.WorkerInfo) float64 { return w.ItemsPerS }
+	}
+	return ws, func(w *pb.WorkerInfo) float64 { return w.SpeedScore }
 }
 
 // ---------------------------------------------------------------------------
@@ -543,6 +557,16 @@ func runCompare(x *run) error {
 	}
 	baseline := x.latency(x.since(10*time.Second), time.Now())
 	x.metric("lat_baseline", baseline, "ms", "")
+	// Capacity before any slowdown, measured where possible, so that a real
+	// machine and emulated ones are counted in the same unit.
+	var total, sw float64
+	ws, speed := alive(x.r.c.State())
+	for _, info := range ws {
+		total += speed(info)
+		if info.Name == w {
+			sw = speed(info)
+		}
+	}
 
 	static, err := phase(false, "static")
 	if err != nil {
@@ -556,17 +580,8 @@ func runCompare(x *run) error {
 	x.metric("lat_adaptive", adaptive, "ms", "")
 	x.metric("improvement", 100*(static-adaptive)/static, "%", "")
 
-	// The best any plan can do: total capacity drops by 2/3 of w's speed.
-	var total, sw float64
-	for _, info := range x.r.c.State().Workers {
-		if info.State == pb.WorkerState_ALIVE {
-			total += info.SpeedScore
-			if info.Name == w {
-				sw = info.SpeedScore
-			}
-		}
-	}
-	if total > sw*2/3 {
+	// The best any plan can do: total capacity drops by 2/3 of w's.
+	if sw > 0 && total > sw*2/3 {
 		x.metric("lat_ideal", baseline*total/(total-sw*2/3), "ms", "")
 	}
 	x.r.c.Reset()

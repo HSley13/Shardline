@@ -2,6 +2,7 @@ package showcase
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -187,5 +188,22 @@ func TestStopCleansUp(t *testing.T) {
 	}
 	if f.resets != 1 || r.Status().Running {
 		t.Fatalf("stop should reset the cluster once and end the run (resets=%d)", f.resets)
+	}
+}
+
+func TestRankingPrefersMeasuredThroughput(t *testing.T) {
+	st := &pb.ClusterState{Workers: []*pb.WorkerInfo{
+		{Name: "pi-fast", State: pb.WorkerState_ALIVE, SpeedScore: 100, ItemsPerS: 850},
+		{Name: "laptop", State: pb.WorkerState_ALIVE, SpeedScore: 98, ItemsPerS: 1700},
+		{Name: "pi-tiny", State: pb.WorkerState_ALIVE, SpeedScore: 10, ItemsPerS: 85},
+		{Name: "gone", State: pb.WorkerState_DEAD, SpeedScore: 500},
+	}}
+	if got := aliveBySpeed(st); !slices.Equal(got, []string{"laptop", "pi-fast", "pi-tiny"}) {
+		t.Fatalf("measured ranking: %v", got)
+	}
+	// Until every alive worker is measured, declared speeds decide.
+	st.Workers[2].ItemsPerS = 0
+	if got := aliveBySpeed(st); !slices.Equal(got, []string{"pi-fast", "laptop", "pi-tiny"}) {
+		t.Fatalf("declared ranking: %v", got)
 	}
 }
