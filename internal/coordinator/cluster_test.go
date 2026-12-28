@@ -20,6 +20,7 @@ import (
 	"github.com/HSley13/shardline/internal/config"
 	"github.com/HSley13/shardline/internal/coordinator"
 	"github.com/HSley13/shardline/internal/eventlog"
+	"github.com/HSley13/shardline/internal/kernel"
 	"github.com/HSley13/shardline/internal/pb"
 	"github.com/HSley13/shardline/internal/worker"
 )
@@ -603,5 +604,86 @@ func TestControlCommandsAreLogged(t *testing.T) {
 	}
 	if cl.hasEvent(eventlog.Control, "ghost", "") {
 		t.Fatal("a command that was not delivered must not be logged")
+	}
+}
+
+func TestClassifyAsksEveryWorker(t *testing.T) {
+	cl := newCluster(t, fast(true))
+	cl.addWorker("a", 100, "")
+	cl.addWorker("b", 50, "")
+	cl.waitFor("2 workers", 10*time.Second, alive(2))
+
+	img := kernel.Pixels(42, 3)
+	want := kernel.NewProcessor(kernel.Default).Classify(img, 1)
+	answers, err := cl.c.Classify(cl.ctx, img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(answers) != 2 {
+		t.Fatalf("answers: %+v, want one per worker", answers)
+	}
+	for _, a := range answers {
+		if a.Digit != want || a.RoundTripMs <= 0 {
+			t.Fatalf("answer %+v, want digit %d with a round trip", a, want)
+		}
+	}
+	// A frozen worker does not answer; the others still do.
+	cl.control("b", pb.WorkerControl_FREEZE, 0)
+	answers, err = cl.c.Classify(cl.ctx, img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range answers {
+		if (a.Worker == "b") != (a.Digit == -1) {
+			t.Fatalf("with b frozen: %+v", answers)
+		}
+	}
+	if _, err := cl.c.Classify(cl.ctx, make([]byte, 10)); err == nil {
+		t.Fatal("an image must have 64 pixels")
+	}
+}
+
+func TestLastJobDigits(t *testing.T) {
+	cl := newCluster(t, fast(true))
+	cl.addWorker("a", 100, "")
+	cl.addWorker("b", 50, "")
+	cl.waitFor("2 workers", 10*time.Second, alive(2))
+	if cl.c.LastJob(4, 8) != nil {
+		t.Fatal("no job has run yet")
+	}
+	res, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: 11, NumItems: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := cl.c.LastJob(4, 8)
+	if d == nil || d.JobID != res.JobId || d.Items != 300 {
+		t.Fatalf("last job: %+v", d)
+	}
+	if got := float64(d.Correct) / 300; math.Abs(got-res.Accuracy) > 1e-9 {
+		t.Fatalf("correct %d/300 does not match accuracy %v", d.Correct, res.Accuracy)
+	}
+	total := 0
+	for _, n := range d.ByWorker {
+		total += n
+	}
+	if total != 300 || len(d.ByWorker) != 2 {
+		t.Fatalf("images per worker: %v", d.ByWorker)
+	}
+	for _, s := range d.Sample {
+		if len(s.Pixels) != 64 || s.Worker == "" || s.Digit != int(res.Checksums[s.Item]) {
+			t.Fatalf("bad sample %+v", s)
+		}
+	}
+}
+
+func TestMeasuredSpeedIsReported(t *testing.T) {
+	cl := newCluster(t, fast(true))
+	cl.addWorker("emulated", 60, "")
+	cl.addWorker("real", 0, "") // speed 0: benchmark this machine
+	st := cl.waitFor("2 workers", 15*time.Second, alive(2))
+	for _, w := range st.Workers {
+		if w.SpeedMeasured != (w.Name == "real") || w.SpeedScore <= 0 {
+			t.Fatalf("worker %s: measured=%v speed=%v", w.Name, w.SpeedMeasured, w.SpeedScore)
+		}
 	}
 }

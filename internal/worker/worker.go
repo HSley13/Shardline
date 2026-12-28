@@ -194,12 +194,13 @@ func (w *Worker) session(ctx context.Context) error {
 		host, _ = os.Hostname()
 	}
 	err = stream.Send(&pb.WorkerMessage{Msg: &pb.WorkerMessage_Hello{Hello: &pb.Hello{
-		Name:       w.cfg.Name,
-		Cores:      uint32(runtime.NumCPU()),
-		SpeedScore: w.declared,
-		JoinToken:  w.cfg.JoinToken,
-		Version:    Version,
-		Host:       host,
+		Name:          w.cfg.Name,
+		Cores:         uint32(runtime.NumCPU()),
+		SpeedScore:    w.declared,
+		SpeedMeasured: w.cfg.Speed == 0,
+		JoinToken:     w.cfg.JoinToken,
+		Version:       Version,
+		Host:          host,
 	}}})
 	if err != nil {
 		return err
@@ -313,7 +314,16 @@ func (w *Worker) process(ctx context.Context, p *kernel.Processor, ch *pb.Chunk)
 	n := int(ch.End - ch.Begin)
 	out := make([]float32, n)
 	start := time.Now()
-	p.Run(ch.JobSeed, ch.Begin, ch.End, w.emulate*w.slowFactor(), out)
+	if len(ch.Image) > 0 {
+		// One image sent by the coordinator, e.g. a digit drawn on the dashboard.
+		if len(ch.Image) != kernel.Digits.Dim() || n != 1 {
+			w.log.Warn("ignoring malformed image chunk", "job", ch.JobId, "pixels", len(ch.Image))
+			return nil
+		}
+		out[0] = float32(p.Classify(ch.Image, w.emulate*w.slowFactor()))
+	} else {
+		p.Run(ch.JobSeed, ch.Begin, ch.End, w.emulate*w.slowFactor(), out)
+	}
 	ms := float64(time.Since(start).Microseconds()) / 1000
 	// A freeze that started during the computation holds the result back.
 	if !w.waitThawed(ctx) {

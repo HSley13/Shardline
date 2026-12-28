@@ -45,6 +45,9 @@ type Coordinator struct {
 	ratios        map[uint32]float64 // assigned shard ratio per ALIVE worker
 	mon           *monitor.Monitor
 	jobs          map[uint64]*job
+	probes        map[uint64]*probe // single images sent to every worker (see Classify)
+	lastJob       *finishedJob      // the latest completed job (see LastJob)
+	nextProbe     uint64
 	nextJobID     uint64
 	jobsCompleted uint64
 	run           uint64    // incremented by Start; jobs of an earlier run are not recorded
@@ -55,12 +58,13 @@ type Coordinator struct {
 // worker is one Connect session. A worker that reconnects gets a new session
 // and a new id; the old entry is replaced.
 type worker struct {
-	id     uint32
-	name   string
-	host   string
-	cores  uint32
-	speed  float64 // declared speed_score
-	joined time.Time
+	id       uint32
+	name     string
+	host     string
+	cores    uint32
+	speed    float64 // declared speed_score
+	measured bool    // speed came from a benchmark on the worker's own machine
+	joined   time.Time
 
 	// Guarded by Coordinator.mu.
 	state  pb.WorkerState
@@ -134,6 +138,7 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 		ratios:     map[uint32]float64{},
 		mon:        monitor.New(monCfg),
 		jobs:       map[uint64]*job{},
+		probes:     map[uint64]*probe{},
 	}, nil
 }
 
@@ -241,6 +246,7 @@ func (c *Coordinator) Start() error {
 	old := c.workers
 	c.workers, c.ratios = map[uint32]*worker{}, map[uint32]float64{}
 	c.epoch, c.jobsCompleted, c.nextJobID, c.nextWorkerID = 0, 0, 0, 0
+	c.lastJob = nil
 	c.run++
 	c.cfg.Adaptive, c.cfg.ResultsDir = c.adaptive0, dir
 	c.mon = monitor.New(c.monCfg)
@@ -297,16 +303,17 @@ func (c *Coordinator) register(h *pb.Hello, host string) *worker {
 	c.mu.Lock()
 	now := time.Now()
 	w := &worker{
-		name:   h.Name,
-		host:   host,
-		cores:  h.Cores,
-		speed:  h.SpeedScore,
-		joined: now,
-		state:  pb.WorkerState_ALIVE,
-		status: detector.Status{LastSeen: now},
-		window: metrics.NewWindow(c.cfg.Window),
-		send:   make(chan *pb.CoordinatorMessage, 64),
-		done:   make(chan struct{}),
+		name:     h.Name,
+		host:     host,
+		cores:    h.Cores,
+		speed:    h.SpeedScore,
+		measured: h.SpeedMeasured,
+		joined:   now,
+		state:    pb.WorkerState_ALIVE,
+		status:   detector.Status{LastSeen: now},
+		window:   metrics.NewWindow(c.cfg.Window),
+		send:     make(chan *pb.CoordinatorMessage, 64),
+		done:     make(chan struct{}),
 	}
 	c.nextWorkerID++
 	w.id = c.nextWorkerID
@@ -593,6 +600,7 @@ func (c *Coordinator) State() *pb.ClusterState {
 			ItemsPerS:     w.window.Mean(),
 			Drift:         w.drift,
 			Cores:         w.cores,
+			SpeedMeasured: w.measured,
 		})
 	}
 	return st

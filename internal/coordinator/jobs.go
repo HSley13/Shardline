@@ -109,6 +109,11 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 	if j.err != nil {
 		return nil, status.Error(codes.Aborted, j.err.Error())
 	}
+	if !stale {
+		c.mu.Lock()
+		c.lastJob = &finishedJob{id: j.id, seed: j.seed, preds: j.asm.Result(), timings: timings}
+		c.mu.Unlock()
+	}
 	return &pb.JobResult{
 		JobId:            j.id,
 		Checksums:        j.asm.Result(),
@@ -278,6 +283,10 @@ func (c *Coordinator) deliver(w *worker, r *pb.ChunkResult) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	w.status.LastSeen = time.Now()
+	if r.JobId&probeBit != 0 {
+		c.deliverProbeLocked(w, r)
+		return
+	}
 	j := c.jobs[r.JobId]
 	if j == nil || j.finished {
 		return
