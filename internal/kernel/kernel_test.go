@@ -91,3 +91,29 @@ func BenchmarkInfer(b *testing.B) {
 		p.Run(uint64(i), 0, 1, 1, out)
 	}
 }
+
+func TestClassifyMatchesRunAndScores(t *testing.T) {
+	p := NewProcessor(Default)
+	out := make([]float32, 40)
+	p.Run(42, 0, 40, 1, out)
+	for k := range uint32(40) {
+		img := Pixels(42, k)
+		if len(img) != 64 {
+			t.Fatalf("image has %d pixels, want 64", len(img))
+		}
+		if got := p.Classify(img, 3); got != int(out[k]) {
+			t.Fatalf("item %d: Classify = %d, Run = %v", k, got, out[k])
+		}
+		scores := p.Scores(img)
+		best, sum := 0, 0.0
+		for d, v := range scores {
+			sum += v
+			if v > scores[best] {
+				best = d
+			}
+		}
+		if best != int(out[k]) || math.Abs(sum-1) > 1e-9 {
+			t.Fatalf("item %d: scores pick %d (sum %v), want %v", k, best, sum, out[k])
+		}
+	}
+}

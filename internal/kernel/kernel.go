@@ -104,6 +104,12 @@ func Input(jobSeed uint64, item uint32, dst []float32) {
 	}
 }
 
+// Pixels returns a copy of the raw pixels (0–16) of item k of a job.
+func Pixels(jobSeed uint64, item uint32) []byte {
+	d := Digits
+	return append([]byte(nil), d.pixels[d.index(jobSeed, item)*d.dim:][:d.dim]...)
+}
+
 // Label is the true digit of item k of a job.
 func Label(jobSeed uint64, item uint32) int {
 	return int(Digits.labels[Digits.index(jobSeed, item)])
@@ -185,6 +191,40 @@ func (p *Processor) Run(jobSeed uint64, begin, end uint32, factor float64, out [
 			p.sink += float32(p.infer())
 		}
 	}
+}
+
+// Classify predicts the digit in one 8×8 image (64 pixels, 0–16), with the
+// same emulated speed as Run.
+func (p *Processor) Classify(img []byte, factor float64) int {
+	for i, v := range img[:len(p.x)] {
+		p.x[i] = float32(v) / 16
+	}
+	digit := p.infer()
+	for p.debt += max(factor-1, 0); p.debt >= 1; p.debt-- {
+		p.sink += float32(p.infer())
+	}
+	return digit
+}
+
+// Scores returns the model's probability for each digit (softmax of the
+// outputs) for one 8×8 image.
+func (p *Processor) Scores(img []byte) []float64 {
+	p.Classify(img, 1)
+	out := p.acts[len(p.acts)-1]
+	top := out[0]
+	for _, v := range out {
+		top = max(top, v)
+	}
+	probs := make([]float64, len(out))
+	var sum float64
+	for i, v := range out {
+		probs[i] = math.Exp(float64(v - top))
+		sum += probs[i]
+	}
+	for i := range probs {
+		probs[i] /= sum
+	}
+	return probs
 }
 
 // Benchmark measures single-thread throughput in items per second over about d.
