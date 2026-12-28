@@ -1,8 +1,8 @@
 # Test cases and results
 
-Generated from `go test -race -count=1 ./...` on 2026-12-27 (commit `3687aee`, go version go1.27.3 darwin/arm64, Darwin arm64).
+Generated from `go test -race -count=1 ./...` on 2026-12-28 (commit `8ddeb22`, go version go1.27.3 darwin/arm64, Darwin arm64).
 
-**Result: 81 of 81 test cases passed**, with Go's race detector enabled.
+**Result: 87 of 87 test cases passed**, with Go's race detector enabled.
 
 The same suite runs in continuous integration on Linux, macOS and Windows for every push (https://github.com/HSley13/Shardline/actions). CI also starts a real cluster with the launch scripts (`shardline.sh` and `shardline.ps1`, including Windows PowerShell 5.1) and checks that jobs complete and that `stop` leaves no process behind. Measured system-level results from the Raspberry Pi deployment are in `results/final/`.
 
@@ -13,17 +13,17 @@ Run it yourself with `make test`.
 | `internal/assembler` | first-result-wins assembly of job results | 4 | 4/4 passed |
 | `internal/auth` | accounts: registration rules, consent, sign-in, throttling, storage, deletion | 5 | 5/5 passed |
 | `internal/config` | flags, environment fallbacks, validation | 6 | 6/6 passed |
-| `internal/dashboard` | web API: sign-in protection, cookies, stream, actions, downloads | 8 | 8/8 passed |
+| `internal/dashboard` | web API: sign-in protection, cookies, stream, actions, downloads, digits and classify | 9 | 9/9 passed |
 | `internal/detector` | alive / suspected / dead state machine | 3 | 3/3 passed |
 | `internal/eventlog` | CSV event log, history, fresh-run restarts | 5 | 5/5 passed |
-| `internal/kernel` | the trained model: accuracy, cross-architecture determinism | 6 | 6/6 passed |
+| `internal/kernel` | the trained model: accuracy, cross-architecture determinism, single-image classification | 7 | 7/7 passed |
 | `internal/launcher` | shardline local log handling | 1 | 1/1 passed |
 | `internal/metrics` | sliding throughput window | 2 | 2/2 passed |
 | `internal/monitor` | drift detection, hysteresis, cooldown, floor | 9 | 9/9 passed |
 | `internal/scheduler` | proportional split into ranges | 7 | 7/7 passed |
-| `internal/showcase` | scripted scenarios and their measurements | 5 | 5/5 passed |
+| `internal/showcase` | scripted scenarios, their measurements, worker ranking | 6 | 6/6 passed |
 | `internal/worker` | crash-restart delay; slow, fast and heal controls | 3 | 3/3 passed |
-| `internal/coordinator` | integration: real gRPC cluster — jobs, crashes, hangs, adaptivity, standby, fresh runs, command log, secrets | 17 | 17/17 passed |
+| `internal/coordinator` | integration: real gRPC cluster — jobs, crashes, hangs, adaptivity, standby, fresh runs, command log, classify on every worker, measured speeds, secrets | 20 | 20/20 passed |
 
 
 ## `internal/assembler`
@@ -43,8 +43,8 @@ accounts: registration rules, consent, sign-in, throttling, storage, deletion
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestRegisterLoginLogout` | ✅ pass | 0.02 s |
-| `TestRegistrationRules` | ✅ pass | 0.02 s |
+| `TestRegisterLoginLogout` | ✅ pass | 0.01 s |
+| `TestRegistrationRules` | ✅ pass | 0.01 s |
 | `TestWrongPasswordsAreThrottled` | ✅ pass | 0.03 s |
 | `TestFileStoresOnlyHashesAndSurvivesRestart` | ✅ pass | 0.01 s |
 | `TestDeleteAccount` | ✅ pass | 0.01 s |
@@ -68,14 +68,15 @@ web API: sign-in protection, cookies, stream, actions, downloads
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestPublicAndProtectedRoutes` | ✅ pass | 0.02 s |
-| `TestAccountLifecycle` | ✅ pass | 0.03 s |
+| `TestPublicAndProtectedRoutes` | ✅ pass | 0.01 s |
+| `TestAccountLifecycle` | ✅ pass | 0.02 s |
 | `TestInviteCode` | ✅ pass | 0.01 s |
 | `TestSessionCookieFlags` | ✅ pass | 0.01 s |
 | `TestEventStreamSendsSnapshots` | ✅ pass | 0.56 s |
 | `TestControl` | ✅ pass | 0.01 s |
 | `TestModeResetLifecycle` | ✅ pass | 0.01 s |
 | `TestDownloadsOnlyServeKnownFiles` | ✅ pass | 0.01 s |
+| `TestDigitsAndClassify` | ✅ pass | 0.02 s |
 
 ## `internal/detector`
 
@@ -106,11 +107,12 @@ the trained model: accuracy, cross-architecture determinism
 | Test case | Result | Time |
 |---|---|---|
 | `TestGoldenPredictions` | ✅ pass | 0.07 s |
-| `TestModelAccuracyOnHeldOutImages` | ✅ pass | 2.56 s |
-| `TestEmulatedSpeedDoesNotChangeResults` | ✅ pass | 0.71 s |
+| `TestModelAccuracyOnHeldOutImages` | ✅ pass | 2.61 s |
+| `TestEmulatedSpeedDoesNotChangeResults` | ✅ pass | 0.76 s |
 | `TestSubrangesMatchWholeRange` | ✅ pass | 0.08 s |
 | `TestItemsWalkThroughTheImages` | ✅ pass | 0.00 s |
 | `TestExtraWorkScalesWithFactor` | ✅ pass | 0.02 s |
+| `TestClassifyMatchesRunAndScores` | ✅ pass | 1.04 s |
 
 ## `internal/launcher`
 
@@ -165,11 +167,12 @@ scripted scenarios and their measurements
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestEveryScenarioCompletesWithItsMetrics` | ✅ pass | 0.26 s |
+| `TestEveryScenarioCompletesWithItsMetrics` | ✅ pass | 0.27 s |
 | `TestScenarioTargetsByDeclaredSpeed` | ✅ pass | 0.01 s |
 | `TestCompareRestoresModeWithReset` | ✅ pass | 0.14 s |
 | `TestStartErrors` | ✅ pass | 0.00 s |
 | `TestStopCleansUp` | ✅ pass | 0.00 s |
+| `TestRankingPrefersMeasuredThroughput` | ✅ pass | 0.00 s |
 
 ## `internal/worker`
 
@@ -177,30 +180,33 @@ crash-restart delay; slow, fast and heal controls
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestCrashRestartDelay` | ✅ pass | 0.31 s |
+| `TestCrashRestartDelay` | ✅ pass | 0.30 s |
 | `TestNoDelayConfiguredMeansNoMarker` | ✅ pass | 0.00 s |
 | `TestSlowFastAndHeal` | ✅ pass | 0.00 s |
 
 ## `internal/coordinator`
 
-integration: real gRPC cluster — jobs, crashes, hangs, adaptivity, standby, fresh runs, secrets
+integration: real gRPC cluster — jobs, crashes, hangs, adaptivity, standby, fresh runs, command log, secrets
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestClusterBasic` | ✅ pass | 5.04 s |
-| `TestSubmitWithoutWorkersIsUnavailable` | ✅ pass | 0.44 s |
-| `TestJobResultMatchesLocalComputation` | ✅ pass | 0.54 s |
-| `TestGracefulLeaveAndRejoin` | ✅ pass | 0.48 s |
-| `TestJoinTokenEnforced` | ✅ pass | 0.46 s |
+| `TestClusterBasic` | ✅ pass | 5.17 s |
+| `TestSubmitWithoutWorkersIsUnavailable` | ✅ pass | 0.47 s |
+| `TestJobResultMatchesLocalComputation` | ✅ pass | 0.55 s |
+| `TestGracefulLeaveAndRejoin` | ✅ pass | 0.49 s |
+| `TestJoinTokenEnforced` | ✅ pass | 0.47 s |
 | `TestControlRequiresAdminTokenAndKnownWorker` | ✅ pass | 0.46 s |
-| `TestCrashMidJobIsReassigned` | ✅ pass | 1.12 s |
-| `TestHangIsDetectedByHeartbeatsThenHealed` | ✅ pass | 1.83 s |
-| `TestAdaptiveReshardOnSlowdownAndRecovery` | ✅ pass | 2.25 s |
-| `TestStaticModeNeverReshardsOnDrift` | ✅ pass | 2.46 s |
-| `TestCrashActionReachesWorker` | ✅ pass | 0.48 s |
-| `TestSetAdaptiveAndReset` | ✅ pass | 2.01 s |
+| `TestCrashMidJobIsReassigned` | ✅ pass | 1.14 s |
+| `TestHangIsDetectedByHeartbeatsThenHealed` | ✅ pass | 1.81 s |
+| `TestAdaptiveReshardOnSlowdownAndRecovery` | ✅ pass | 2.26 s |
+| `TestStaticModeNeverReshardsOnDrift` | ✅ pass | 2.47 s |
+| `TestCrashActionReachesWorker` | ✅ pass | 0.47 s |
+| `TestSetAdaptiveAndReset` | ✅ pass | 2.03 s |
 | `TestStandbyAndFreshStart` | ✅ pass | 1.18 s |
 | `TestIdleStandby` | ✅ pass | 1.28 s |
 | `TestConfigFileHasNoSecrets` | ✅ pass | 0.48 s |
-| `TestJobCutOffByFreshStartIsNotRecorded` | ✅ pass | 0.61 s |
-| `TestControlCommandsAreLogged` | ✅ pass | 0.48 s |
+| `TestJobCutOffByFreshStartIsNotRecorded` | ✅ pass | 0.62 s |
+| `TestControlCommandsAreLogged` | ✅ pass | 0.49 s |
+| `TestClassifyAsksEveryWorker` | ✅ pass | 3.49 s |
+| `TestLastJobDigits` | ✅ pass | 1.70 s |
+| `TestMeasuredSpeedIsReported` | ✅ pass | 2.49 s |
