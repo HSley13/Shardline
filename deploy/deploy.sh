@@ -15,10 +15,13 @@
 #   invite    print the invite code needed to create a dashboard account
 #   token     print the admin token for shardline ctl (start, standby, faults)
 #   tunnel    store a Cloudflare tunnel token (prompted) and run cloudflared with the cluster
+#   join      run a worker on THIS machine that joins the cluster on the host (through
+#             an SSH tunnel), with its real speed measured: a second, different machine
 #
 # Environment: SSH_OPTS (extra ssh options, e.g. "-p 2222 -i ~/.ssh/pi"),
 #              REMOTE_DIR (on the host, relative to its home; default: shardline),
-#              LOCAL_PORT (for open; default 7473).
+#              LOCAL_PORT (for open; default 7473), JOIN_PORT (for join; default 17474),
+#              WORKER_NAME (for join; default laptop), WORKER_THREADS (for join; default 1).
 # The host needs Docker with the compose plugin, usable without sudo.
 # Remote commands are built here on purpose ($REMOTE_DIR expands locally).
 # shellcheck disable=SC2029
@@ -27,7 +30,7 @@ set -eu
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 info() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 
-[ $# -ge 1 ] || { sed -n '2,20p' "$0" | cut -c3-; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,23p' "$0" | cut -c3-; exit 2; }
 HOST=$1
 CMD=${2:-up}
 REMOTE_DIR=${REMOTE_DIR:-shardline}
@@ -140,8 +143,57 @@ cmd_status() {
   in_dir 'docker compose exec -T coordinator shardline ctl --coordinator localhost:7474 state' || true
 }
 
+# cmd_join runs a local worker against the host's coordinator. Its gRPC port
+# only listens on the host itself, so the worker reaches it through SSH: no
+# port is opened to the network, and only people who can log in to the host
+# can add a machine.
+cmd_join() {
+  bin=${SHARDLINE_BIN:-$ROOT/bin/shardline}
+  if [ ! -x "$bin" ]; then
+    command -v go >/dev/null 2>&1 || die "no shardline binary at $bin, and Go is not installed to build it (set SHARDLINE_BIN)"
+    info "Building shardline for this machine"
+    make -C "$ROOT" build >/dev/null
+  fi
+  port=${JOIN_PORT:-17474}
+  name=${WORKER_NAME:-laptop}
+  # A neutral label instead of this machine's hostname, which the dashboard would show.
+  label="$name ($(uname -s) $(uname -m))"
+  token=$(in_dir 'sed -n "s/^JOIN_TOKEN=//p" .env' 2>/dev/null || true)
+
+  info "Opening an SSH tunnel to the coordinator on $HOST"
+  # shellcheck disable=SC2086
+  ssh $SSH_OPTS -N -o ExitOnForwardFailure=yes -L "$port:127.0.0.1:7474" "$HOST" &
+  tun=$!
+  trap 'kill $tun 2>/dev/null || true' EXIT
+  trap 'exit 130' INT TERM
+  i=0
+  while :; do
+    kill -0 $tun 2>/dev/null || die "the SSH tunnel to $HOST failed (is port $port free? set JOIN_PORT)"
+    if command -v nc >/dev/null 2>&1; then
+      nc -z 127.0.0.1 "$port" 2>/dev/null && break
+    elif [ $i -ge 3 ]; then
+      break # no nc: give the tunnel a few seconds; the worker retries anyway
+    fi
+    i=$((i + 1))
+    [ $i -lt 30 ] || die "the SSH tunnel did not open within 30 s"
+    sleep 1
+  done
+
+  info "Joining as \"$name\": the first 2 s measure this machine's speed. Ctrl-C to leave."
+  # A CRASH from the dashboard makes the worker exit with status 3; like the
+  # containers, it then comes back after 15 s. Any other exit ends the loop.
+  while :; do
+    rc=0
+    JOIN_TOKEN=$token "$bin" worker --coordinator "127.0.0.1:$port" --name "$name" --speed auto \
+      --host "$label" --threads "${WORKER_THREADS:-1}" --crash-restart-delay 15s || rc=$?
+    [ $rc -eq 3 ] || break
+    info "$name was crashed from the dashboard; it rejoins in 15 s"
+  done
+}
+
 case "$CMD" in
   up) cmd_up ;;
+  join) cmd_join ;;
   down) require_docker; in_dir 'docker compose down --remove-orphans' ;;
   restart) require_docker; in_dir 'docker compose restart' ;;
   status) require_docker; cmd_status ;;
@@ -170,5 +222,5 @@ case "$CMD" in
     in_dir 'docker compose up -d'
     info "cloudflared is running. In the Cloudflare dashboard, set the tunnel's public hostname service to http://coordinator:7473"
     ;;
-  *) die "unknown command: $CMD (try: up, down, restart, status, start, standby, logs, open, invite, token, tunnel)" ;;
+  *) die "unknown command: $CMD (try: up, down, restart, status, start, standby, logs, open, invite, token, tunnel, join)" ;;
 esac
