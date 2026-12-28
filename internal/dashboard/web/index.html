@@ -85,8 +85,8 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* Wide screens: charts stay visible on the right while the controls on the
    left are used. Narrow screens stack everything in one column. */
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-areas: "tiles side" "show side" "workers side" "events side"; column-gap: 20px; align-items: start; }
-.area-tiles { grid-area: tiles; } .area-show { grid-area: show; } .area-workers { grid-area: workers; } .area-events { grid-area: events; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-areas: "tiles side" "show side" "workers side" "ai side" "events side"; column-gap: 20px; align-items: start; }
+.area-tiles { grid-area: tiles; } .area-show { grid-area: show; } .area-workers { grid-area: workers; } .area-events { grid-area: events; } .area-ai { grid-area: ai; }
 .side { grid-area: side; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
 .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .side > h2:first-child { margin-top: 0; }
@@ -193,6 +193,27 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 .live li.new { animation: flash 1.6s ease-out; }
 @keyframes flash { from { background: var(--wash); } to { background: transparent; } }
 .tooltip .pin { color: var(--muted); font-size: 11px; margin-top: 4px; }
+.ai-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.ai-grid h3 { font-size: 14px; margin: 0; font-weight: 600; }
+.ai-grid .desc { color: var(--muted); font-size: 12px; margin: 2px 0 10px; }
+.digits { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; }
+.dg { text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.dg canvas { width: 40px; height: 40px; image-rendering: pixelated; border: 2px solid var(--grid); border-radius: 4px; display: block; margin: 0 auto 2px; background: var(--surface); }
+.dg.wrong { color: var(--critical); font-weight: 600; }
+.dg.wrong canvas { box-shadow: 0 0 0 2px var(--critical); }
+.drawrow { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+#pad { width: 192px; height: 192px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); touch-action: none; cursor: crosshair; }
+#seen { width: 64px; height: 64px; image-rendering: pixelated; border: 1px solid var(--grid); border-radius: 4px; display: block; margin: 4px 0 10px; }
+.drawrow .k { color: var(--muted); font-size: 11px; }
+.drawrow .btns { display: flex; gap: 6px; }
+.answer { margin-top: 12px; }
+.answer .big { font-size: 34px; font-weight: 650; line-height: 1; }
+.answer .conf { color: var(--ink-2); font-size: 12px; margin-left: 8px; }
+.answer .agree { font-size: 12px; margin: 6px 0 8px; }
+.answer table { font-size: 12px; }
+.scorebars { display: grid; grid-template-columns: 14px 1fr 44px; gap: 3px 8px; align-items: center; font-size: 11px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.scorebars .bar { height: 8px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 1px; }
+@media (max-width: 860px) { .ai-grid { grid-template-columns: minmax(0, 1fr); } }
 .results { margin-top: 12px; display: none; }
 .results h3 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
 .results .row1 { display: flex; align-items: flex-start; gap: 10px; }
@@ -212,7 +233,7 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 .standby button.primary { font-size: 14px; padding: 8px 18px; }
 .standby .hint { margin-left: 12px; display: inline; }
 @media (max-width: 1100px) {
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tiles" "show" "workers" "side" "events"; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tiles" "show" "workers" "side" "ai" "events"; }
   .side { position: static; max-height: none; overflow: visible; }
   .charts { grid-template-columns: 1fr 1fr; }
 }
@@ -346,6 +367,31 @@ button.primary:hover { opacity: .85; background: var(--ink); }
 
   </aside>
 
+  <div class="area-ai">
+  <h2 data-i18n="ai_title">The AI at work</h2>
+  <section class="ai-grid">
+    <div class="card">
+      <h3 data-i18n="strip_title">Images from the last job</h3>
+      <div class="desc" id="stripDesc">–</div>
+      <div class="digits" id="digits"></div>
+      <div class="hint" style="margin-top:10px" data-i18n="strip_hint">Each image is framed in the colour of the worker that classified it, with its answer below. Red: the model got it wrong (the true digit is in brackets).</div>
+    </div>
+    <div class="card">
+      <h3 data-i18n="draw_title">Draw a digit</h3>
+      <div class="desc" data-i18n="draw_desc">Draw 0–9 with the mouse or a finger. It is sent to every worker, which each classify it with their own copy of the model, so they must all agree.</div>
+      <div class="drawrow">
+        <canvas id="pad" width="192" height="192" aria-label="Drawing area"></canvas>
+        <div>
+          <div class="k" data-i18n="draw_seen">What the model sees (8×8)</div>
+          <canvas id="seen" width="8" height="8"></canvas>
+          <div class="btns"><button type="button" class="primary" id="classifyBtn" data-i18n="classify">Classify</button><button type="button" id="clearBtn" data-i18n="clear">Clear</button></div>
+        </div>
+      </div>
+      <div class="answer" id="answer" aria-live="polite"></div>
+    </div>
+  </section>
+  </div>
+
   <div class="area-events">
   <h2 data-i18n="events">Events</h2>
   <section class="card events"><table><thead><tr><th data-i18n="col_time">Time</th><th data-i18n="col_event">Event</th><th data-i18n="col_worker">Worker</th><th class="num" data-i18n="col_epoch">Epoch</th><th data-i18n="col_details">Details</th></tr></thead><tbody id="events"></tbody></table></section>
@@ -428,6 +474,16 @@ const I18N = {
     results_failed: "Ended early: {err}", cmp_static: "Static", cmp_adaptive: "Adaptive", cmp_ideal: "Ideal", cmp_note: "Median job latency while one worker is 3× slower (shorter is better)",
     workers: "Workers", alive: "Alive", suspected: "Suspected", dead: "Dead",
     worker_meta: "declared speed {speed} · {cores} cores", unknown_host: "unknown host",
+    worker_meta_measured: "real machine · measured speed {speed} · {cores} cores", fast_real: "A real machine already runs at its own full speed",
+    ai_title: "The AI at work", strip_title: "Images from the last job",
+    strip_desc: "Job {job}: {correct} of {items} images recognised ({pct}) · {split}",
+    strip_hint: "Each image is framed in the colour of the worker that classified it, with its answer below. Red: the model got it wrong (the true digit is in brackets).",
+    strip_wait: "Waiting for the first job…",
+    draw_title: "Draw a digit", draw_desc: "Draw 0–9 with the mouse or a finger. It is sent to every worker, which each classify it with their own copy of the model, so they must all agree.",
+    draw_seen: "What the model sees (8×8)", classify: "Classify", clear: "Clear", draw_empty: "Draw a digit first.",
+    draw_answer: "The cluster says", draw_conf: "{pct} sure", draw_agree: "All {n} workers gave the same answer.",
+    draw_disagree: "The workers disagree — that should never happen.", draw_missing: "{n} worker(s) did not answer within 3 s (frozen or slowed?).",
+    col_answer: "Answer", col_compute: "Compute", col_rtt: "Round trip", no_answer: "no answer",
     k_ips: "Images / s", k_assigned: "Assigned", k_drift: "Drift", share_text: "bar: measured share {share} · tick: assigned",
     a_slow: "Slow ×3", a_fast: "Fast ×2", a_freeze: "Freeze", a_crash: "Crash", a_heal: "Heal",
     fast_max: "Already at the machine's full speed",
@@ -523,6 +579,16 @@ const I18N = {
     results_failed: "提前結束：{err}", cmp_static: "靜態", cmp_adaptive: "自適應", cmp_ideal: "理論最佳", cmp_note: "某個節點慢 3 倍時的工作延遲中位數（越短越好）",
     workers: "工作節點", alive: "存活", suspected: "疑似故障", dead: "已失效",
     worker_meta: "宣告速度 {speed} · {cores} 核心", unknown_host: "未知主機",
+    worker_meta_measured: "真實機器 · 實測速度 {speed} · {cores} 核心", fast_real: "真實機器本來就以自身最高速度運作",
+    ai_title: "AI 實際運作", strip_title: "上一個工作的影像",
+    strip_desc: "工作 {job}：{items} 張影像中辨識正確 {correct} 張（{pct}）· {split}",
+    strip_hint: "每張影像的外框是負責分類的工作節點的顏色，下方是它的答案。紅色：模型判斷錯誤（括號內是正確數字）。",
+    strip_wait: "等待第一個工作…",
+    draw_title: "寫一個數字", draw_desc: "用滑鼠或手指寫 0–9。它會送到每個工作節點，各自用自己的模型副本分類，所以答案必須一致。",
+    draw_seen: "模型看到的樣子（8×8）", classify: "分類", clear: "清除", draw_empty: "請先寫一個數字。",
+    draw_answer: "叢集的答案", draw_conf: "把握度 {pct}", draw_agree: "{n} 個工作節點的答案完全相同。",
+    draw_disagree: "工作節點的答案不一致——這不應該發生。", draw_missing: "{n} 個工作節點在 3 秒內沒有回應（被凍結或減速？）。",
+    col_answer: "答案", col_compute: "計算", col_rtt: "往返", no_answer: "無回應",
     k_ips: "影像/秒", k_assigned: "指派比例", k_drift: "偏移", share_text: "長條：實測占比 {share} · 刻線：指派比例",
     a_slow: "減速 ×3", a_fast: "加速 ×2", a_freeze: "凍結", a_crash: "當機", a_heal: "復原",
     fast_max: "已達機器的最高速度",
@@ -604,6 +670,7 @@ $("langBtn").addEventListener("click", () => {
   applyStatic();
   if (!$("authView").hidden) setTab(registering);
   if (last) render(last);
+  renderDigits();
 });
 const reasonText = (r) => t("r_" + (r || "").toLowerCase());
 
@@ -792,7 +859,7 @@ function renderWorkers(workers) {
     c.dot.style.background = color;
     c.icon.textContent = st.icon; c.icon.style.color = `var(${st.color})`;
     c.status.textContent = t(st.label);
-    c.meta.textContent = t("worker_meta", { speed: w.speedScore, cores: w.cores });
+    c.meta.textContent = t(w.speedMeasured ? "worker_meta_measured" : "worker_meta", { speed: w.speedScore, cores: w.cores });
     c.host.textContent = w.host || t("unknown_host"); c.host.title = w.host || "";
     c.kIps.textContent = t("k_ips"); c.kAssigned.textContent = t("k_assigned"); c.kDrift.textContent = t("k_drift");
     c.ips.textContent = w.state === "DEAD" ? "–" : fmtNum(w.itemsPerS);
@@ -804,9 +871,9 @@ function renderWorkers(workers) {
     c.shareText.textContent = t("share_text", { share: w.actualRatio > 0 ? fmtPct(w.actualRatio) : "–" });
     for (const { b, key, action } of c.buttons) {
       // A worker declared at full speed has no emulated work left to remove.
-      const maxed = action === "FAST" && w.speedScore >= FULL_SPEED;
+      const maxed = action === "FAST" && (w.speedMeasured || w.speedScore >= FULL_SPEED);
       b.textContent = t(key);
-      b.title = maxed ? t("fast_max") : `${t(key)} ${w.name}`;
+      b.title = maxed ? t(w.speedMeasured ? "fast_real" : "fast_max") : `${t(key)} ${w.name}`;
       b.disabled = busy || maxed;
     }
   });
@@ -1198,6 +1265,124 @@ $("resultsClose").addEventListener("click", () => {
   $("results").style.display = "none";
 });
 $("liveClose").addEventListener("click", () => { if (liveF) dismissedAt = liveF.since; liveF = null; $("live").style.display = "none"; });
+
+// ---- the AI at work ----------------------------------------------------
+// Pixels are 0–16, as in the training data; drawn as ink on the page colour.
+function paintDigit(canvas, px) {
+  const g = canvas.getContext("2d");
+  g.clearRect(0, 0, 8, 8);
+  g.fillStyle = css("--ink");
+  px.forEach((v, i) => { if (v) { g.globalAlpha = v / 16; g.fillRect(i % 8, Math.floor(i / 8), 1, 1); } });
+  g.globalAlpha = 1;
+}
+
+let digitsJob = -1, digitsData = null;
+async function refreshDigits() {
+  if (document.hidden || $("app").hidden) return;
+  try {
+    const r = await fetch("api/digits");
+    if (!r.ok) return;
+    const d = await r.json();
+    if (!d) { digitsJob = -1; digitsData = null; renderDigits(); return; }
+    if (d.jobId === digitsJob) return;
+    digitsJob = d.jobId; digitsData = d;
+    renderDigits();
+  } catch (e) { /* the event stream reports connection problems */ }
+}
+function renderDigits() {
+  const d = digitsData;
+  if (!d) { $("stripDesc").textContent = t("strip_wait"); $("digits").replaceChildren(); return; }
+  const split = Object.entries(d.byWorker).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(" · ");
+  $("stripDesc").textContent = t("strip_desc", { job: d.jobId, correct: d.correct, items: d.items, pct: (100 * d.correct / d.items).toFixed(1) + "%", split });
+  $("digits").replaceChildren(...d.sample.map((s) => {
+    const cv = el("canvas", { width: 8, height: 8, title: `${s.worker} · #${s.item}` });
+    cv.style.borderColor = `var(${slotFor(s.worker)})`;
+    paintDigit(cv, s.pixels);
+    const ok = s.digit === s.label;
+    return el("div", { className: "dg" + (ok ? "" : " wrong") }, cv, el("span", { textContent: ok ? String(s.digit) : `${s.digit} (${s.label})` }));
+  }));
+}
+setInterval(refreshDigits, 2000);
+
+// The pad is a 32×32 grid (6 px per cell). Like the training data, the
+// drawing is scaled to fit and centred, then each 4×4 block of the grid
+// becomes one of the 8×8 pixels, worth 0–16.
+const pad = $("pad"), pg = pad.getContext("2d");
+let drawing = false, lastPt = null, inked = false;
+function padPoint(ev) { const r = pad.getBoundingClientRect(); return { x: (ev.clientX - r.left) * pad.width / r.width, y: (ev.clientY - r.top) * pad.height / r.height }; }
+pad.addEventListener("pointerdown", (ev) => { drawing = true; lastPt = padPoint(ev); pad.setPointerCapture(ev.pointerId); stroke(lastPt); });
+pad.addEventListener("pointermove", (ev) => { if (drawing) stroke(padPoint(ev)); });
+const endStroke = () => { if (!drawing) return; drawing = false; lastPt = null; showSeen(); classifyDrawing(); };
+pad.addEventListener("pointerup", endStroke);
+pad.addEventListener("pointercancel", endStroke);
+function stroke(pt) {
+  pg.strokeStyle = css("--ink"); pg.lineWidth = 15; pg.lineCap = "round"; pg.lineJoin = "round";
+  pg.beginPath(); pg.moveTo(lastPt.x, lastPt.y); pg.lineTo(pt.x + 0.01, pt.y); pg.stroke();
+  lastPt = pt; inked = true;
+}
+function drawingPixels() {
+  const W = pad.width, data = pg.getImageData(0, 0, W, W).data;
+  let x0 = W, y0 = W, x1 = -1, y1 = -1;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3] > 40) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  if (x1 < 0) return null;
+  const side = Math.max(x1 - x0, y1 - y0) + 1, fit = 28; // the digit spans 28 of the 32 cells
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, grid = new Array(32 * 32).fill(0);
+  for (let gy = 0; gy < 32; gy++) for (let gx = 0; gx < 32; gx++) {
+    // Sample the source area that maps onto this cell.
+    let on = 0, n = 0;
+    for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) {
+      const u = cx + ((gx + (sx + 0.5) / 3) - 16) * side / fit, v = cy + ((gy + (sy + 0.5) / 3) - 16) * side / fit;
+      const ix = Math.round(u), iy = Math.round(v);
+      n++;
+      if (ix >= 0 && iy >= 0 && ix < W && iy < W && data[(iy * W + ix) * 4 + 3] > 40) on++;
+    }
+    grid[gy * 32 + gx] = on * 2 >= n ? 1 : 0;
+  }
+  const px = new Array(64).fill(0);
+  for (let gy = 0; gy < 32; gy++) for (let gx = 0; gx < 32; gx++) px[(gy >> 2) * 8 + (gx >> 2)] += grid[gy * 32 + gx];
+  return px;
+}
+function showSeen() { const px = drawingPixels(); paintDigit($("seen"), px || new Array(64).fill(0)); return px; }
+let classifySeq = 0;
+async function classifyDrawing() {
+  const px = drawingPixels(), box = $("answer");
+  if (!px) { box.replaceChildren(el("div", { className: "hint", textContent: t("draw_empty") })); return; }
+  const seq = ++classifySeq;
+  try {
+    const r = await fetch("api/classify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pixels: px }) });
+    if (r.status === 401) { showAuth(); return; }
+    if (!r.ok) { box.replaceChildren(el("div", { className: "hint", textContent: (await r.text()).trim() })); return; }
+    const res = await r.json();
+    if (seq === classifySeq) renderAnswer(res);
+  } catch (e) { toast(t("unreachable")); }
+}
+function renderAnswer(res) {
+  const ranked = res.scores.map((p, d) => ({ d, p })).sort((a, b) => b.p - a.p);
+  const got = res.answers.filter((a) => a.digit >= 0), missing = res.answers.length - got.length;
+  const same = got.every((a) => a.digit === got[0].digit);
+  const shown = got.length ? got[0].digit : ranked[0].d;
+  const rows = res.answers.map((a) => el("tr", {},
+    el("td", {}, el("span", { className: "dot", style: { background: `var(${slotFor(a.worker)})`, marginRight: "6px" } }), a.worker),
+    el("td", { className: "num", textContent: a.digit >= 0 ? String(a.digit) : t("no_answer") }),
+    el("td", { className: "num", textContent: a.digit >= 0 ? a.computeMs.toFixed(2) + " ms" : "–" }),
+    el("td", { className: "num", textContent: a.digit >= 0 ? a.roundTripMs.toFixed(1) + " ms" : "–" })));
+  $("answer").replaceChildren(
+    el("div", {}, el("span", { className: "k", textContent: t("draw_answer") + " " }),
+      el("span", { className: "big", textContent: String(shown) }),
+      el("span", { className: "conf", textContent: t("draw_conf", { pct: (100 * res.scores[shown]).toFixed(0) + "%" }) })),
+    el("div", { className: "agree", textContent: [same ? t("draw_agree", { n: got.length }) : t("draw_disagree"), missing ? t("draw_missing", { n: missing }) : ""].join(" "),
+      style: { color: same ? "var(--good)" : "var(--critical)" } }),
+    el("table", {}, el("tr", {}, el("th", { textContent: t("col_worker") }), el("th", { className: "num", textContent: t("col_answer") }),
+      el("th", { className: "num", textContent: t("col_compute") }), el("th", { className: "num", textContent: t("col_rtt") })), ...rows),
+    el("div", { className: "scorebars" }, ...ranked.slice(0, 3).flatMap((r) => [
+      el("span", { textContent: String(r.d) }),
+      el("div", {}, el("div", { className: "bar", style: { width: Math.max(1, 100 * r.p).toFixed(1) + "%" } })),
+      el("span", { textContent: (100 * r.p).toFixed(1) + "%" })])));
+}
+$("classifyBtn").addEventListener("click", () => { showSeen(); classifyDrawing(); });
+$("clearBtn").addEventListener("click", () => { pg.clearRect(0, 0, pad.width, pad.height); inked = false; showSeen(); $("answer").replaceChildren(); });
 
 // ---- showcase ----------------------------------------------------------
 const fmtDur = (ms) => ms >= 90000 ? t("about_min", { n: Math.round(ms / 60000 * 2) / 2 }) : t("about_s", { n: Math.round(ms / 1000) });
