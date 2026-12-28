@@ -52,6 +52,7 @@ message Hello {
   string join_token = 5;
   string version = 6;
   string host = 7;
+  bool speed_measured = 8; // speed_score came from a benchmark on this machine, not a setting
 }
 
 message Welcome {
@@ -73,6 +74,9 @@ message Chunk {
   uint32 begin = 6; // first item index, inclusive
   uint32 end = 7;   // last item index, exclusive
   bytes payload = 8;
+  // When set, classify this one 8×8 image (64 pixels, 0–16) instead of test
+  // images; begin and end are then 0 and 1.
+  bytes image = 9;
 }
 
 message ChunkResult {
@@ -149,6 +153,7 @@ message WorkerInfo {
   double items_per_s = 8;
   double drift = 9;
   uint32 cores = 10;
+  bool speed_measured = 11;
 }
 
 message ClusterState {

@@ -412,6 +412,7 @@ type Hello struct {
 	JoinToken     string                 `protobuf:"bytes,5,opt,name=join_token,json=joinToken,proto3" json:"join_token,omitempty"`
 	Version       string                 `protobuf:"bytes,6,opt,name=version,proto3" json:"version,omitempty"`
 	Host          string                 `protobuf:"bytes,7,opt,name=host,proto3" json:"host,omitempty"`
+	SpeedMeasured bool                   `protobuf:"varint,8,opt,name=speed_measured,json=speedMeasured,proto3" json:"speed_measured,omitempty"` // speed_score came from a benchmark on this machine, not a setting
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -493,6 +494,13 @@ func (x *Hello) GetHost() string {
 		return x.Host
 	}
 	return ""
+}
+
+func (x *Hello) GetSpeedMeasured() bool {
+	if x != nil {
+		return x.SpeedMeasured
+	}
+	return false
 }
 
 type Welcome struct {
@@ -600,15 +608,18 @@ func (x *Heartbeat) GetRecentItemsPerS() float64 {
 }
 
 type Chunk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	JobId         uint64                 `protobuf:"varint,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	ChunkId       uint32                 `protobuf:"varint,2,opt,name=chunk_id,json=chunkId,proto3" json:"chunk_id,omitempty"`
-	Attempt       uint32                 `protobuf:"varint,3,opt,name=attempt,proto3" json:"attempt,omitempty"`
-	PlanEpoch     uint64                 `protobuf:"varint,4,opt,name=plan_epoch,json=planEpoch,proto3" json:"plan_epoch,omitempty"`
-	JobSeed       uint64                 `protobuf:"varint,5,opt,name=job_seed,json=jobSeed,proto3" json:"job_seed,omitempty"`
-	Begin         uint32                 `protobuf:"varint,6,opt,name=begin,proto3" json:"begin,omitempty"` // first item index, inclusive
-	End           uint32                 `protobuf:"varint,7,opt,name=end,proto3" json:"end,omitempty"`     // last item index, exclusive
-	Payload       []byte                 `protobuf:"bytes,8,opt,name=payload,proto3" json:"payload,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	JobId     uint64                 `protobuf:"varint,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	ChunkId   uint32                 `protobuf:"varint,2,opt,name=chunk_id,json=chunkId,proto3" json:"chunk_id,omitempty"`
+	Attempt   uint32                 `protobuf:"varint,3,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	PlanEpoch uint64                 `protobuf:"varint,4,opt,name=plan_epoch,json=planEpoch,proto3" json:"plan_epoch,omitempty"`
+	JobSeed   uint64                 `protobuf:"varint,5,opt,name=job_seed,json=jobSeed,proto3" json:"job_seed,omitempty"`
+	Begin     uint32                 `protobuf:"varint,6,opt,name=begin,proto3" json:"begin,omitempty"` // first item index, inclusive
+	End       uint32                 `protobuf:"varint,7,opt,name=end,proto3" json:"end,omitempty"`     // last item index, exclusive
+	Payload   []byte                 `protobuf:"bytes,8,opt,name=payload,proto3" json:"payload,omitempty"`
+	// When set, classify this one 8×8 image (64 pixels, 0–16) instead of test
+	// images; begin and end are then 0 and 1.
+	Image         []byte `protobuf:"bytes,9,opt,name=image,proto3" json:"image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -695,6 +706,13 @@ func (x *Chunk) GetEnd() uint32 {
 func (x *Chunk) GetPayload() []byte {
 	if x != nil {
 		return x.Payload
+	}
+	return nil
+}
+
+func (x *Chunk) GetImage() []byte {
+	if x != nil {
+		return x.Image
 	}
 	return nil
 }
@@ -1107,6 +1125,7 @@ type WorkerInfo struct {
 	ItemsPerS     float64                `protobuf:"fixed64,8,opt,name=items_per_s,json=itemsPerS,proto3" json:"items_per_s,omitempty"`
 	Drift         float64                `protobuf:"fixed64,9,opt,name=drift,proto3" json:"drift,omitempty"`
 	Cores         uint32                 `protobuf:"varint,10,opt,name=cores,proto3" json:"cores,omitempty"`
+	SpeedMeasured bool                   `protobuf:"varint,11,opt,name=speed_measured,json=speedMeasured,proto3" json:"speed_measured,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1209,6 +1228,13 @@ func (x *WorkerInfo) GetCores() uint32 {
 		return x.Cores
 	}
 	return 0
+}
+
+func (x *WorkerInfo) GetSpeedMeasured() bool {
+	if x != nil {
+		return x.SpeedMeasured
+	}
+	return false
 }
 
 type ClusterState struct {
@@ -1414,7 +1440,7 @@ const file_shardline_proto_rawDesc = "" +
 	"\awelcome\x18\x01 \x01(\v2\x12.shardline.WelcomeH\x00R\awelcome\x12(\n" +
 	"\x05chunk\x18\x02 \x01(\v2\x10.shardline.ChunkH\x00R\x05chunk\x124\n" +
 	"\acontrol\x18\x03 \x01(\v2\x18.shardline.WorkerControlH\x00R\acontrolB\x05\n" +
-	"\x03msg\"\xbf\x01\n" +
+	"\x03msg\"\xe6\x01\n" +
 	"\x05Hello\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05cores\x18\x02 \x01(\rR\x05cores\x12\x1e\n" +
@@ -1424,13 +1450,14 @@ const file_shardline_proto_rawDesc = "" +
 	"\n" +
 	"join_token\x18\x05 \x01(\tR\tjoinToken\x12\x18\n" +
 	"\aversion\x18\x06 \x01(\tR\aversion\x12\x12\n" +
-	"\x04host\x18\a \x01(\tR\x04host\"I\n" +
+	"\x04host\x18\a \x01(\tR\x04host\x12%\n" +
+	"\x0espeed_measured\x18\b \x01(\bR\rspeedMeasured\"I\n" +
 	"\aWelcome\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\rR\bworkerId\x12!\n" +
 	"\fheartbeat_ms\x18\x02 \x01(\rR\vheartbeatMs\"J\n" +
 	"\tHeartbeat\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12+\n" +
-	"\x12recent_items_per_s\x18\x02 \x01(\x01R\x0frecentItemsPerS\"\xcf\x01\n" +
+	"\x12recent_items_per_s\x18\x02 \x01(\x01R\x0frecentItemsPerS\"\xe5\x01\n" +
 	"\x05Chunk\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\x04R\x05jobId\x12\x19\n" +
 	"\bchunk_id\x18\x02 \x01(\rR\achunkId\x12\x18\n" +
@@ -1440,7 +1467,8 @@ const file_shardline_proto_rawDesc = "" +
 	"\bjob_seed\x18\x05 \x01(\x04R\ajobSeed\x12\x14\n" +
 	"\x05begin\x18\x06 \x01(\rR\x05begin\x12\x10\n" +
 	"\x03end\x18\a \x01(\rR\x03end\x12\x18\n" +
-	"\apayload\x18\b \x01(\fR\apayload\"\xdd\x01\n" +
+	"\apayload\x18\b \x01(\fR\apayload\x12\x14\n" +
+	"\x05image\x18\t \x01(\fR\x05image\"\xdd\x01\n" +
 	"\vChunkResult\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\x04R\x05jobId\x12\x19\n" +
 	"\bchunk_id\x18\x02 \x01(\rR\achunkId\x12\x18\n" +
@@ -1486,7 +1514,7 @@ const file_shardline_proto_rawDesc = "" +
 	"\n" +
 	"latency_ms\x18\x05 \x01(\x01R\tlatencyMs\x12+\n" +
 	"\x11reassigned_chunks\x18\x06 \x01(\rR\x10reassignedChunks\x12\x1a\n" +
-	"\baccuracy\x18\a \x01(\x01R\baccuracy\"\xb6\x02\n" +
+	"\baccuracy\x18\a \x01(\x01R\baccuracy\"\xdd\x02\n" +
 	"\n" +
 	"WorkerInfo\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\rR\bworkerId\x12\x12\n" +
@@ -1500,7 +1528,8 @@ const file_shardline_proto_rawDesc = "" +
 	"\vitems_per_s\x18\b \x01(\x01R\titemsPerS\x12\x14\n" +
 	"\x05drift\x18\t \x01(\x01R\x05drift\x12\x14\n" +
 	"\x05cores\x18\n" +
-	" \x01(\rR\x05cores\"\xbb\x01\n" +
+	" \x01(\rR\x05cores\x12%\n" +
+	"\x0espeed_measured\x18\v \x01(\bR\rspeedMeasured\"\xbb\x01\n" +
 	"\fClusterState\x12\x1d\n" +
 	"\n" +
 	"plan_epoch\x18\x01 \x01(\x04R\tplanEpoch\x12/\n" +
