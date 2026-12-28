@@ -29,6 +29,7 @@ type fakeSource struct {
 	dir       string
 	lifecycle []string
 	touches   int
+	images    [][]byte
 }
 
 func (f *fakeSource) State() *pb.ClusterState {
@@ -54,6 +55,11 @@ func (f *fakeSource) ResultsDir() string  { return f.dir }
 func (f *fakeSource) Start() error        { f.lifecycle = append(f.lifecycle, "start"); return nil }
 func (f *fakeSource) Standby(string)      { f.lifecycle = append(f.lifecycle, "standby") }
 func (f *fakeSource) Touch()              { f.touches++ }
+func (f *fakeSource) Digits() any         { return map[string]int{"jobId": 7} }
+func (f *fakeSource) ClassifyImage(_ context.Context, img []byte) (any, error) {
+	f.images = append(f.images, img)
+	return []map[string]any{{"worker": "fast", "digit": 3}}, nil
+}
 
 type env struct {
 	t   *testing.T
@@ -121,12 +127,12 @@ func TestPublicAndProtectedRoutes(t *testing.T) {
 	if code != 200 || !strings.Contains(body, `"jobsCompleted":7`) {
 		t.Fatalf("healthz = %d %s", code, body)
 	}
-	for _, p := range []string{"/api/state", "/events", "/api/download/events.csv"} {
+	for _, p := range []string{"/api/state", "/events", "/api/download/events.csv", "/api/digits"} {
 		if code, _ := e.get(c, p); code != http.StatusUnauthorized {
 			t.Errorf("GET %s without signing in = %d, want 401", p, code)
 		}
 	}
-	for _, p := range []string{"/api/control", "/api/scenario", "/api/mode", "/api/reset", "/api/cluster", "/api/account/delete"} {
+	for _, p := range []string{"/api/control", "/api/scenario", "/api/mode", "/api/reset", "/api/cluster", "/api/account/delete", "/api/classify"} {
 		if code, _ := e.post(c, p, `{}`); code != http.StatusUnauthorized {
 			t.Errorf("POST %s without signing in = %d, want 401", p, code)
 		}
@@ -309,5 +315,44 @@ func TestDownloadsOnlyServeKnownFiles(t *testing.T) {
 		if code, _ := e.get(c, p); code != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", p, code)
 		}
+	}
+}
+
+func TestDigitsAndClassify(t *testing.T) {
+	e := newEnv(t, "")
+	c := e.signedIn()
+	if code, body := e.get(c, "/api/digits"); code != http.StatusOK || !strings.Contains(body, `"jobId":7`) {
+		t.Fatalf("digits: %d %s", code, body)
+	}
+	px := make([]string, 64)
+	for i := range px {
+		px[i] = "0"
+	}
+	px[27], px[35] = "16", "16"
+	good := `{"pixels":[` + strings.Join(px, ",") + `]}`
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"too few pixels", `{"pixels":[1,2,3]}`, http.StatusBadRequest},
+		{"pixel out of range", strings.Replace(good, "16", "17", 1), http.StatusBadRequest},
+		{"ok", good, http.StatusOK},
+	} {
+		code, body := e.post(c, "/api/classify", tc.body)
+		if code != tc.want {
+			t.Errorf("%s: %d %s, want %d", tc.name, code, body, tc.want)
+		}
+		if tc.want == http.StatusOK {
+			var res struct {
+				Answers []map[string]any `json:"answers"`
+				Scores  []float64        `json:"scores"`
+			}
+			if err := json.Unmarshal([]byte(body), &res); err != nil || len(res.Answers) != 1 || len(res.Scores) != 10 {
+				t.Errorf("classify response: %s", body)
+			}
+		}
+	}
+	if len(e.src.images) != 1 || e.src.images[0][27] != 16 {
+		t.Fatalf("images reaching the source: %v", e.src.images)
 	}
 }

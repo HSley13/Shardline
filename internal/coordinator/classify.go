@@ -112,3 +112,8 @@ func (c *Coordinator) deliverProbeLocked(w *worker, r *pb.ChunkResult) {
 		close(pr.done)
 	}
 }
+
+// ClassifyImage is Classify for the dashboard.
+func (c *Coordinator) ClassifyImage(ctx context.Context, img []byte) (any, error) {
+	return c.Classify(ctx, img)
+}

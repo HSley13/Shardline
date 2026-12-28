@@ -7,6 +7,7 @@
 package dashboard
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/HSley13/shardline/internal/auth"
 	"github.com/HSley13/shardline/internal/eventlog"
+	"github.com/HSley13/shardline/internal/kernel"
 	"github.com/HSley13/shardline/internal/pb"
 	"github.com/HSley13/shardline/internal/showcase"
 )
@@ -55,6 +57,10 @@ type Source interface {
 	Start() error          // begin a fresh run
 	Standby(reason string) // pause jobs until the next Start
 	Touch()                // someone is watching (delays idle standby)
+	// The AI at work: the latest job's classified images, and one image sent
+	// to every worker. Both return JSON-encodable values.
+	Digits() any
+	ClassifyImage(ctx context.Context, img []byte) (any, error)
 }
 
 type Options struct {
@@ -113,6 +119,8 @@ func Handler(src Source, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/mode", h.requireUser(h.mode))
 	mux.HandleFunc("POST /api/reset", h.requireUser(h.reset))
 	mux.HandleFunc("POST /api/cluster", h.requireUser(h.cluster))
+	mux.HandleFunc("GET /api/digits", h.requireUser(h.digits))
+	mux.HandleFunc("POST /api/classify", h.requireUser(h.classify))
 	return mux
 }
 
@@ -144,6 +152,39 @@ func (h *handler) state(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(b)
+}
+
+func (h *handler) digits(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.src.Digits())
+}
+
+// classify sends a digit drawn on the page to every worker. The response has
+// each worker's answer and the model's probability for every digit.
+func (h *handler) classify(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Pixels []int `json:"pixels"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if len(req.Pixels) != kernel.Digits.Dim() {
+		http.Error(w, "pixels must hold 64 values", http.StatusBadRequest)
+		return
+	}
+	img := make([]byte, len(req.Pixels))
+	for i, v := range req.Pixels {
+		if v < 0 || v > 16 {
+			http.Error(w, "pixel values must be 0–16", http.StatusBadRequest)
+			return
+		}
+		img[i] = byte(v)
+	}
+	answers, err := h.src.ClassifyImage(r.Context(), img)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"answers": answers, "scores": kernel.NewProcessor(kernel.Default).Scores(img)})
 }
 
 func (h *handler) stream(w http.ResponseWriter, r *http.Request) {

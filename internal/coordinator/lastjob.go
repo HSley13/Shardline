@@ -83,3 +83,11 @@ func (c *Coordinator) LastJob(perWorker, maxWrong int) *JobDigits {
 	}
 	return out
 }
+
+// Digits is LastJob with the dashboard's sample sizes; nil before the first job.
+func (c *Coordinator) Digits() any {
+	if d := c.LastJob(4, 8); d != nil {
+		return d
+	}
+	return nil
+}
