@@ -2,6 +2,8 @@ package coordinator
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/HSley13/shardline/internal/eventlog"
@@ -106,7 +108,28 @@ func (c *Coordinator) stealReply(w *worker, r *pb.StealReply) {
 	// hands the tail to the live workers, like any lost range.
 	sends = append(sends, c.addChunkLocked(j, thief, begin, end, 0))
 	j.stolen++
-	c.rec.Event(eventlog.Steal, thief.name, c.epoch, fmt.Sprintf("job=%d from=%s items=[%d,%d)", j.id, w.name, begin, end))
+	if j.stolenFrom == nil {
+		j.stolenFrom = map[string]uint32{}
+	}
+	j.stolenFrom[w.name] += end - begin
+}
+
+// stealSummary describes a job's steals in one event, so that a slowed worker
+// stolen from in every job does not flood the event log:
+// "job=12 ranges=3 items=240 from=medium:200,slow:40".
+func stealSummary(j *job) string {
+	names := make([]string, 0, len(j.stolenFrom))
+	var items uint32
+	for name, n := range j.stolenFrom {
+		names = append(names, name)
+		items += n
+	}
+	sort.Strings(names)
+	from := make([]string, len(names))
+	for i, name := range names {
+		from[i] = fmt.Sprintf("%s:%d", name, j.stolenFrom[name])
+	}
+	return fmt.Sprintf("job=%d ranges=%d items=%d from=%s", j.id, j.stolen, items, strings.Join(from, ","))
 }
 
 // retryWaitingLocked gives the workers that were waiting for a request in

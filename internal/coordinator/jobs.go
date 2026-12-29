@@ -50,8 +50,9 @@ type job struct {
 	pending    map[chunkKey]*pendingChunk
 	nextChunk  uint32
 	reassigned uint32
-	stolen     uint32           // ranges taken over by idle workers
-	waiting    map[*worker]bool // idle workers waiting for a steal request in flight
+	stolen     uint32            // ranges taken over by idle workers
+	stolenFrom map[string]uint32 // items taken over, by victim (summarized in one event)
+	waiting    map[*worker]bool  // idle workers waiting for a steal request in flight
 	timings    []*pb.ChunkTiming
 	finished   bool
 	err        error
@@ -99,6 +100,9 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 	c.mu.Lock()
 	delete(c.jobs, j.id)
 	timings, reassigned := j.timings, j.reassigned
+	if j.stolen > 0 && j.run == c.run {
+		c.rec.Event(eventlog.Steal, "", j.epoch, stealSummary(j))
+	}
 	stale := j.run != c.run
 	c.mu.Unlock()
 	latency := msSince(j.start)

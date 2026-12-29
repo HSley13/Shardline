@@ -719,7 +719,7 @@ func TestWorkStealingAbsorbsASlowdownWithinAJob(t *testing.T) {
 	}
 	cl.c.SetStealing(true)
 	with := run(11)
-	if !cl.hasEvent(eventlog.Steal, "", "from=slowed") {
+	if !cl.hasEvent(eventlog.Steal, "", "slowed:") {
 		t.Fatalf("the idle workers should have stolen from the slowed one; events: %v", cl.c.Events(20))
 	}
 	if with.LatencyMs > 0.6*without.LatencyMs {
