@@ -141,7 +141,7 @@ func (c Coordinator) validate() error {
 func ParseWorker(args []string, out io.Writer) (Worker, error) {
 	var w Worker
 	fs := NewFlagSet("worker", out)
-	coord := fs.String("coordinator", "COORDINATOR_ADDR", "localhost:7474", "coordinator gRPC address")
+	coord := fs.String("coordinator", "COORDINATOR_ADDR", "localhost:7474", "coordinator gRPC address, or its dashboard's https:// address to join over the web")
 	name := fs.String("name", "WORKER_NAME", hostname(), "stable worker name (used to recognize a rejoin)")
 	speed := fs.String("speed", "SPEED_SCORE", "50", "emulated speed score (higher = faster), or \"auto\" to measure")
 	threads := fs.Int("threads", "WORKER_THREADS", 1, "compute goroutines")

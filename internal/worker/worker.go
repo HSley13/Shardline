@@ -26,6 +26,7 @@ import (
 	"github.com/HSley13/shardline/internal/config"
 	"github.com/HSley13/shardline/internal/kernel"
 	"github.com/HSley13/shardline/internal/pb"
+	"github.com/HSley13/shardline/internal/webjoin"
 )
 
 // Version is reported to the coordinator in Hello; set by main.
@@ -160,10 +161,22 @@ func (w *Worker) Run(ctx context.Context) error {
 }
 
 func (w *Worker) session(ctx context.Context) error {
-	conn, err := grpc.NewClient(w.cfg.CoordinatorAddr,
+	target := w.cfg.CoordinatorAddr
+	opts := []grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 10 * time.Second, Timeout: 5 * time.Second, PermitWithoutStream: true}),
-	)
+	}
+	if webjoin.IsURL(target) {
+		// Join through the dashboard's address: gRPC inside a WebSocket,
+		// encrypted by HTTPS when the address is https://.
+		dial, err := webjoin.Dialer(target)
+		if err != nil {
+			return err
+		}
+		target = "passthrough:///" + webjoin.Path
+		opts = append(opts, grpc.WithContextDialer(dial))
+	}
+	conn, err := grpc.NewClient(target, opts...)
 	if err != nil {
 		return err
 	}
