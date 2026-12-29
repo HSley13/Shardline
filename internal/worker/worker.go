@@ -61,6 +61,8 @@ type Worker struct {
 
 	aborted   chan struct{} // closed by Abort
 	abortOnce sync.Once
+
+	ranges ranges // ranges held, which a steal can shorten
 }
 
 // New creates a worker. With cfg.Speed == 0 ("auto") it first benchmarks the
@@ -274,9 +276,7 @@ func (w *Worker) session(ctx context.Context) error {
 			for {
 				select {
 				case ch := <-chunks:
-					if r := w.process(ctx, p, ch); r != nil {
-						send(r)
-					}
+					w.process(ctx, p, ch, send)
 				case <-ctx.Done():
 					return
 				}
@@ -293,55 +293,80 @@ func (w *Worker) session(ctx context.Context) error {
 		}
 		switch msg := m.Msg.(type) {
 		case *pb.CoordinatorMessage_Chunk:
+			if len(msg.Chunk.Image) == 0 {
+				w.ranges.add(msg.Chunk)
+			}
 			select {
 			case chunks <- msg.Chunk:
 			case <-ctx.Done():
 			}
 		case *pb.CoordinatorMessage_Control:
 			w.control(msg.Control)
+		case *pb.CoordinatorMessage_Steal:
+			w.steal(msg.Steal, send)
 		}
 	}
 }
 
-func (w *Worker) process(ctx context.Context, p *kernel.Processor, ch *pb.Chunk) *pb.WorkerMessage {
+// process computes a range and sends its result. A range of the job's items
+// is computed in blocks, so a steal can cut it short (see steal).
+func (w *Worker) process(ctx context.Context, p *kernel.Processor, ch *pb.Chunk, send func(*pb.WorkerMessage)) {
+	key := rangeKey{ch.JobId, ch.ChunkId, ch.Attempt}
+	defer w.ranges.remove(key)
 	if ch.End < ch.Begin || ch.End-ch.Begin > maxChunkItems {
 		w.log.Warn("ignoring malformed chunk", "job", ch.JobId, "begin", ch.Begin, "end", ch.End)
-		return nil
+		return
 	}
 	if !w.waitThawed(ctx) {
-		return nil
+		return
 	}
-	n := int(ch.End - ch.Begin)
-	out := make([]float32, n)
+	out := make([]float32, ch.End-ch.Begin)
 	start := time.Now()
+	a := w.ranges.get(key)
 	if len(ch.Image) > 0 {
 		// One image sent by the coordinator, e.g. a digit drawn on the dashboard.
-		if len(ch.Image) != kernel.Digits.Dim() || n != 1 {
+		if len(ch.Image) != kernel.Digits.Dim() || len(out) != 1 {
 			w.log.Warn("ignoring malformed image chunk", "job", ch.JobId, "pixels", len(ch.Image))
-			return nil
+			return
 		}
 		out[0] = float32(p.Classify(ch.Image, w.emulate*w.slowFactor()))
+		a = &activeRange{end: ch.End}
 	} else {
-		p.Run(ch.JobSeed, ch.Begin, ch.End, w.emulate*w.slowFactor(), out)
+		if a == nil { // not registered on receipt (tests call process directly)
+			w.ranges.add(ch)
+			a = w.ranges.get(key)
+		}
+		for {
+			lo, hi, ok := a.claim()
+			if !ok {
+				break
+			}
+			// The speed factor is read per block, so a slowdown takes effect mid-range.
+			p.Run(ch.JobSeed, lo, hi, w.emulate*w.slowFactor(), out[lo-ch.Begin:hi-ch.Begin])
+		}
 	}
 	ms := float64(time.Since(start).Microseconds()) / 1000
 	// A freeze that started during the computation holds the result back.
 	if !w.waitThawed(ctx) {
-		return nil
+		return
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.done = true
+	n := a.end - ch.Begin
 	if ms > 0 {
 		w.recentIPS.Store(math.Float64bits(float64(n) / (ms / 1000)))
 	}
-	return &pb.WorkerMessage{Msg: &pb.WorkerMessage_Result{Result: &pb.ChunkResult{
+	send(&pb.WorkerMessage{Msg: &pb.WorkerMessage_Result{Result: &pb.ChunkResult{
 		JobId:     ch.JobId,
 		ChunkId:   ch.ChunkId,
 		Attempt:   ch.Attempt,
 		PlanEpoch: ch.PlanEpoch,
 		Begin:     ch.Begin,
-		End:       ch.End,
-		Checksums: out,
+		End:       a.end,
+		Checksums: out[:n],
 		ComputeMs: ms,
-	}}}
+	}}})
 }
 
 func (w *Worker) control(c *pb.WorkerControl) {
