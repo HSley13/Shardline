@@ -624,8 +624,9 @@ func TestClassifyAsksEveryWorker(t *testing.T) {
 		t.Fatalf("answers: %+v, want one per worker", answers)
 	}
 	for _, a := range answers {
-		if a.Digit != want || a.RoundTripMs <= 0 {
-			t.Fatalf("answer %+v, want digit %d with a round trip", a, want)
+		// A local round trip can measure 0 ms on Windows, whose clock is coarser.
+		if a.Digit != want || a.RoundTripMs < 0 {
+			t.Fatalf("answer %+v, want digit %d", a, want)
 		}
 	}
 	// A frozen worker does not answer; the others still do.
