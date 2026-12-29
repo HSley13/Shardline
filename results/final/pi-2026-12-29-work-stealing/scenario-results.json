@@ -1,0 +1,123 @@
+{
+  "results": {
+    "compare": {
+      "scenario": "compare",
+      "startedMs": 1798524698108,
+      "finishedMs": 1798524878114,
+      "completed": true,
+      "metrics": [
+        {
+          "key": "lat_baseline",
+          "value": 671.522,
+          "unit": "ms"
+        },
+        {
+          "key": "lat_static",
+          "value": 1850.617,
+          "unit": "ms"
+        },
+        {
+          "key": "lat_adaptive",
+          "value": 1017.033,
+          "unit": "ms"
+        },
+        {
+          "key": "improvement",
+          "value": 45.0435719546508,
+          "unit": "%"
+        },
+        {
+          "key": "lat_stealing",
+          "value": 793.346,
+          "unit": "ms"
+        },
+        {
+          "key": "improvement_stealing",
+          "value": 57.1307299133208,
+          "unit": "%"
+        },
+        {
+          "key": "lat_adaptive_first",
+          "value": 1782.301,
+          "unit": "ms"
+        },
+        {
+          "key": "lat_stealing_first",
+          "value": 851.92,
+          "unit": "ms"
+        },
+        {
+          "key": "lat_ideal",
+          "value": 805.2367648533705,
+          "unit": "ms"
+        },
+        {
+          "key": "failed_jobs",
+          "value": 0,
+          "unit": "count"
+        }
+      ]
+    }
+  },
+  "final_state": {
+    "planEpoch": "13",
+    "workers": [
+      {
+        "workerId": 1,
+        "name": "fast",
+        "host": "6715dc402791",
+        "state": "ALIVE",
+        "speedScore": 100,
+        "assignedRatio": 0.5128205128205128,
+        "actualRatio": 0.5170375432992167,
+        "itemsPerS": 851.2419514852551,
+        "drift": 0.008223209433472645,
+        "cores": 4,
+        "speedMeasured": false
+      },
+      {
+        "workerId": 2,
+        "name": "slow",
+        "host": "3d7a3d38aa55",
+        "state": "ALIVE",
+        "speedScore": 25,
+        "assignedRatio": 0.1282051282051282,
+        "actualRatio": 0.13536502434322562,
+        "itemsPerS": 224.67347156597697,
+        "drift": 0.05584718987715989,
+        "cores": 4,
+        "speedMeasured": false
+      },
+      {
+        "workerId": 3,
+        "name": "tiny",
+        "host": "117c091727c2",
+        "state": "ALIVE",
+        "speedScore": 10,
+        "assignedRatio": 0.05128205128205128,
+        "actualRatio": 0.053204892300259495,
+        "itemsPerS": 86.44027729228115,
+        "drift": 0.03749539985506018,
+        "cores": 4,
+        "speedMeasured": false
+      },
+      {
+        "workerId": 4,
+        "name": "medium",
+        "host": "df601355159f",
+        "state": "ALIVE",
+        "speedScore": 60,
+        "assignedRatio": 0.3076923076923077,
+        "actualRatio": 0.2943925400572982,
+        "itemsPerS": 529.3184105957064,
+        "drift": 0.0432242448137809,
+        "cores": 4,
+        "speedMeasured": false
+      }
+    ],
+    "jobsCompleted": "165",
+    "adaptive": true,
+    "standby": false,
+    "workStealing": true
+  }
+}

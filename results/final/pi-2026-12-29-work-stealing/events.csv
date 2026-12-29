@@ -1,0 +1,76 @@
+t_ms,unix_ms,type,worker,epoch,details
+0,1798524652713,START,,0,fresh run; results in 20261229-061052
+582,1798524653296,WORKER_JOINED,fast,0,id=1 host=6715dc402791 speed=100 cores=4
+582,1798524653296,RESHARD,,1,reason=WORKER_JOINED fast:0.0→100.0
+582,1798524653296,WORKER_JOINED,slow,1,id=2 host=3d7a3d38aa55 speed=25 cores=4
+582,1798524653296,RESHARD,,2,reason=WORKER_JOINED fast:100.0→80.0 slow:0.0→20.0
+583,1798524653296,WORKER_JOINED,tiny,2,id=3 host=117c091727c2 speed=10 cores=4
+583,1798524653296,RESHARD,,3,reason=WORKER_JOINED fast:80.0→74.1 slow:20.0→18.5 tiny:0.0→7.4
+583,1798524653296,WORKER_JOINED,medium,3,id=4 host=df601355159f speed=60 cores=4
+583,1798524653297,RESHARD,,4,reason=WORKER_JOINED fast:74.1→51.3 slow:18.5→12.8 tiny:7.4→5.1 medium:0.0→30.8
+6589,1798524659303,STEAL,,4,"job=5 ranges=3 items=32 from=medium:10,slow:11,tiny:11"
+17484,1798524670198,STEAL,,4,"job=14 ranges=3 items=34 from=medium:12,slow:11,tiny:11"
+24682,1798524677396,STEAL,,4,"job=20 ranges=3 items=39 from=medium:16,slow:12,tiny:11"
+33193,1798524685907,STEAL,,4,"job=27 ranges=2 items=23 from=slow:12,tiny:11"
+45394,1798524698108,SCENARIO,,4,start compare
+45394,1798524698108,RESET,,4,healed 4 workers; adaptive=true
+45395,1798524698108,RESHARD,,5,reason=RESET fast:51.3→51.3 slow:12.8→12.8 tiny:5.1→5.1 medium:30.8→30.8
+45395,1798524698108,SCENARIO,,5,step intro worker medium
+51282,1798524703996,STEAL,,5,"job=42 ranges=3 items=38 from=medium:16,slow:11,tiny:11"
+54893,1798524707607,STEAL,,5,"job=45 ranges=2 items=23 from=slow:12,tiny:11"
+59683,1798524712397,STEAL,,5,"job=49 ranges=3 items=38 from=medium:16,slow:11,tiny:11"
+60395,1798524713109,RESET,,5,healed 4 workers; adaptive=true
+60395,1798524713109,RESHARD,,6,reason=RESET fast:51.3→51.3 slow:12.8→12.8 tiny:5.1→5.1 medium:30.8→30.8
+60395,1798524713109,MODE,,6,adaptive=false
+60395,1798524713109,MODE,,6,work_stealing=false
+60395,1798524713109,SCENARIO,,6,step static worker medium
+75396,1798524728110,CONTROL,medium,6,action=SLOW factor=3
+75396,1798524728110,SCENARIO,,6,step static_slow worker medium
+115397,1798524768111,CONTROL,medium,6,action=HEAL
+115397,1798524768111,RESET,,6,healed 4 workers; adaptive=true
+115397,1798524768111,RESHARD,,7,reason=RESET fast:51.3→51.3 slow:12.8→12.8 tiny:5.1→5.1 medium:30.8→30.8
+115397,1798524768111,MODE,,7,work_stealing=false
+115397,1798524768111,SCENARIO,,7,step adaptive worker medium
+130398,1798524783112,CONTROL,medium,7,action=SLOW factor=3
+130398,1798524783112,SCENARIO,,7,step adaptive_slow worker medium
+149404,1798524802117,RESHARD,,8,reason=DRIFT fast:51.3→60.9(drift 0.19) slow:12.8→15.7(drift 0.22) tiny:5.1→6.2(drift 0.20) medium:30.8→17.3(drift 0.44)
+159403,1798524812117,RESHARD,,9,reason=DRIFT fast:60.9→64.2(drift 0.05) slow:15.7→16.4(drift 0.04) tiny:6.2→6.4(drift 0.04) medium:17.3→13.0(drift 0.25)
+170398,1798524823112,CONTROL,medium,9,action=HEAL
+170398,1798524823112,RESET,,9,healed 4 workers; adaptive=true
+170398,1798524823112,RESHARD,,10,reason=RESET fast:64.2→51.3 slow:16.4→12.8 tiny:6.4→5.1 medium:13.0→30.8
+170398,1798524823112,SCENARIO,,10,step stealing worker medium
+185399,1798524838113,CONTROL,medium,10,action=SLOW factor=3
+185399,1798524838113,SCENARIO,,10,step stealing_slow worker medium
+185895,1798524838609,STEAL,,10,job=126 ranges=1 items=10 from=medium:10
+187276,1798524839990,STEAL,,10,"job=127 ranges=2 items=172 from=fast:10,medium:162"
+189298,1798524842012,STEAL,,10,job=128 ranges=1 items=67 from=medium:67
+190608,1798524843322,STEAL,,10,"job=129 ranges=3 items=258 from=medium:171,slow:87"
+192086,1798524844799,STEAL,,10,"job=130 ranges=3 items=234 from=medium:148,slow:86"
+193396,1798524846110,STEAL,,10,"job=131 ranges=5 items=424 from=fast:140,medium:180,slow:104"
+194785,1798524847499,STEAL,,10,"job=132 ranges=2 items=218 from=fast:39,medium:179"
+196085,1798524848799,STEAL,,10,"job=133 ranges=2 items=207 from=fast:31,medium:176"
+197556,1798524850269,STEAL,,10,"job=134 ranges=6 items=263 from=medium:147,slow:98,tiny:18"
+198893,1798524851606,STEAL,,10,"job=135 ranges=3 items=222 from=fast:31,medium:180,slow:11"
+199403,1798524852117,RESHARD,,11,reason=DRIFT fast:51.3→67.8(drift 0.32) slow:12.8→13.8(drift 0.08) tiny:5.1→5.8(drift 0.12) medium:30.8→12.6(drift 0.59)
+204192,1798524856906,STEAL,,11,"job=139 ranges=2 items=20 from=fast:11,medium:9"
+205551,1798524858265,STEAL,,11,job=140 ranges=1 items=9 from=medium:9
+206863,1798524859577,STEAL,,11,job=141 ranges=1 items=9 from=medium:9
+208174,1798524860888,STEAL,,11,"job=142 ranges=2 items=17 from=fast:8,medium:9"
+209467,1798524862181,STEAL,,11,job=143 ranges=1 items=10 from=medium:10
+210798,1798524863511,STEAL,,11,"job=144 ranges=2 items=21 from=fast:11,medium:10"
+212091,1798524864805,STEAL,,11,"job=145 ranges=3 items=35 from=fast:15,medium:20"
+213398,1798524866112,STEAL,,11,"job=146 ranges=2 items=23 from=fast:13,medium:10"
+214404,1798524867117,RESHARD,,12,reason=DRIFT fast:67.8→62.5(drift 0.08) slow:13.8→19.8(drift 0.43) tiny:5.8→6.2(drift 0.07) medium:12.6→11.5(drift 0.09)
+214734,1798524867448,STEAL,,11,"job=147 ranges=3 items=33 from=fast:15,medium:18"
+216156,1798524868870,STEAL,,12,job=148 ranges=1 items=36 from=slow:36
+217517,1798524870231,STEAL,,12,"job=149 ranges=3 items=41 from=medium:8,slow:24,tiny:9"
+218844,1798524871557,STEAL,,12,"job=150 ranges=2 items=50 from=slow:41,tiny:9"
+220152,1798524872866,STEAL,,12,"job=151 ranges=2 items=61 from=slow:52,tiny:9"
+221589,1798524874303,STEAL,,12,"job=152 ranges=2 items=32 from=slow:23,tiny:9"
+222885,1798524875599,STEAL,,12,"job=153 ranges=4 items=60 from=medium:13,slow:38,tiny:9"
+224272,1798524876986,STEAL,,12,job=154 ranges=1 items=22 from=slow:22
+225400,1798524878114,CONTROL,medium,12,action=HEAL
+225400,1798524878114,RESET,,12,healed 4 workers; adaptive=true
+225400,1798524878114,RESHARD,,13,reason=RESET fast:62.5→51.3 slow:19.8→12.8 tiny:6.2→5.1 medium:11.5→30.8
+225400,1798524878114,SCENARIO,,13,step done 
+225400,1798524878114,SCENARIO,,13,done compare

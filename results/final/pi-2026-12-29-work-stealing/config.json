@@ -1,0 +1,22 @@
+{
+  "ListenAddr": "0.0.0.0:7474",
+  "DashboardAddr": ":7473",
+  "JoinToken": "",
+  "AdminToken": "(set)",
+  "Heartbeat": 2000000000,
+  "SuspectAfter": 3,
+  "DeadAfter": 5,
+  "Adaptive": true,
+  "WorkStealing": true,
+  "DriftThreshold": 0.2,
+  "CheckInterval": 5000000000,
+  "Hysteresis": 2,
+  "Window": 10,
+  "Cooldown": 10000000000,
+  "MinShare": 0.01,
+  "ResultsDir": "results/20261229-061052",
+  "Standby": true,
+  "IdleStandby": 900000000000,
+  "UsersFile": "data/users.json",
+  "InviteCode": "(set)"
+}
