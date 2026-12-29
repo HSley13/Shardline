@@ -18,7 +18,7 @@ Summary: 209 jobs, all completed and verified; mean prediction accuracy 98.9 %. 
 
 ## `pi-2026-12-29-work-stealing/` — Raspberry Pi 5, with work stealing
 
-The same cluster, after work stealing was added. One measured scenario, *static vs adaptive vs stealing*: the medium worker is made 3× slower three times, with a fixed plan, with adaptive re-balancing, and with re-balancing plus work stealing. The files are as above, without `jobs.csv`; `events.csv` includes one `STEAL` event per job in which idle workers took over part of another worker's range.
+The same cluster, after work stealing was added. One measured scenario, *static vs adaptive vs stealing*: the medium worker is made 3× slower three times, with a fixed plan, with adaptive re-balancing, and with re-balancing plus work stealing. The files are as above (`jobs.csv`: 167 jobs, all completed and verified); `events.csv` includes one `STEAL` event per job in which idle workers took over part of another worker's range.
 
 | Median job latency | Fixed plan | Adaptive | Adaptive + stealing |
 |---|---|---|---|
