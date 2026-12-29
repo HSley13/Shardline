@@ -113,6 +113,15 @@ func TestNoStealAfterTheRangeOrWhileFrozen(t *testing.T) {
 	w.control(&pb.WorkerControl{Action: pb.WorkerControl_FREEZE})
 	w.steal(&pb.Steal{JobId: 5, ChunkId: 1, Keep: 0.5}, out.send)
 	out.none(t) // a hung worker answers nothing
+	w.control(&pb.WorkerControl{Action: pb.WorkerControl_HEAL})
+
+	// Too little left to give: the reply keeps the old end.
+	ch = &pb.Chunk{JobId: 6, ChunkId: 1, JobSeed: 2, Begin: 0, End: 12}
+	w.ranges.add(ch)
+	w.steal(&pb.Steal{JobId: 6, ChunkId: 1, Keep: 0.5}, out.send)
+	if r := out.next(t).GetStealReply(); r == nil || r.NewEnd != 12 {
+		t.Fatalf("reply %v, want new end 12 (nothing given)", r)
+	}
 	if a := w.ranges.get(rangeKey{5, 1, 0}); a.end != 40 {
 		t.Fatalf("a frozen worker's range was cut to %d", a.end)
 	}

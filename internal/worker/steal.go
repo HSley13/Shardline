@@ -79,7 +79,10 @@ func (w *Worker) steal(s *pb.Steal, send func(*pb.WorkerMessage)) {
 	defer a.mu.Unlock()
 	if !a.done && s.Keep >= 0 && s.Keep < 1 && a.next < a.end {
 		keep := uint32(math.Ceil(float64(a.end-a.next) * s.Keep))
-		a.end = a.next + keep
+		// Giving away less than a block is not worth a round trip.
+		if a.end-(a.next+keep) >= stealBlock {
+			a.end = a.next + keep
+		}
 	}
 	send(&pb.WorkerMessage{Msg: &pb.WorkerMessage_StealReply{StealReply: &pb.StealReply{
 		JobId: s.JobId, ChunkId: s.ChunkId, Attempt: s.Attempt, NewEnd: a.end,
