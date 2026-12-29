@@ -435,15 +435,18 @@ func (*CoordinatorMessage_Control) isCoordinatorMessage_Msg() {}
 
 func (*CoordinatorMessage_Steal) isCoordinatorMessage_Msg() {}
 
-// Steal asks a worker to give up the tail of a range it is computing: it keeps
-// the fraction keep of the items it has not started yet, and answers with a
-// StealReply before the result of the shortened range.
+// Steal asks a worker to give up the tail of a range it is computing, and to
+// answer with a StealReply before the result of the shortened range. With
+// thief_rate set and some of the range done, the worker splits what is left
+// by its own live pace against the thief's rate, so both finish together;
+// otherwise it keeps the fraction keep of the items not yet started.
 type Steal struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	JobId         uint64                 `protobuf:"varint,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
 	ChunkId       uint32                 `protobuf:"varint,2,opt,name=chunk_id,json=chunkId,proto3" json:"chunk_id,omitempty"`
 	Attempt       uint32                 `protobuf:"varint,3,opt,name=attempt,proto3" json:"attempt,omitempty"`
 	Keep          float64                `protobuf:"fixed64,4,opt,name=keep,proto3" json:"keep,omitempty"`
+	ThiefRate     float64                `protobuf:"fixed64,5,opt,name=thief_rate,json=thiefRate,proto3" json:"thief_rate,omitempty"` // images per second
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -502,6 +505,13 @@ func (x *Steal) GetAttempt() uint32 {
 func (x *Steal) GetKeep() float64 {
 	if x != nil {
 		return x.Keep
+	}
+	return 0
+}
+
+func (x *Steal) GetThiefRate() float64 {
+	if x != nil {
+		return x.ThiefRate
 	}
 	return 0
 }
@@ -1624,12 +1634,14 @@ const file_shardline_proto_rawDesc = "" +
 	"\x05chunk\x18\x02 \x01(\v2\x10.shardline.ChunkH\x00R\x05chunk\x124\n" +
 	"\acontrol\x18\x03 \x01(\v2\x18.shardline.WorkerControlH\x00R\acontrol\x12(\n" +
 	"\x05steal\x18\x04 \x01(\v2\x10.shardline.StealH\x00R\x05stealB\x05\n" +
-	"\x03msg\"g\n" +
+	"\x03msg\"\x86\x01\n" +
 	"\x05Steal\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\x04R\x05jobId\x12\x19\n" +
 	"\bchunk_id\x18\x02 \x01(\rR\achunkId\x12\x18\n" +
 	"\aattempt\x18\x03 \x01(\rR\aattempt\x12\x12\n" +
-	"\x04keep\x18\x04 \x01(\x01R\x04keep\"q\n" +
+	"\x04keep\x18\x04 \x01(\x01R\x04keep\x12\x1d\n" +
+	"\n" +
+	"thief_rate\x18\x05 \x01(\x01R\tthiefRate\"q\n" +
 	"\n" +
 	"StealReply\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\x04R\x05jobId\x12\x19\n" +

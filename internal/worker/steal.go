@@ -3,6 +3,7 @@ package worker
 import (
 	"math"
 	"sync"
+	"time"
 
 	"github.com/HSley13/shardline/internal/pb"
 )
@@ -21,10 +22,12 @@ type rangeKey struct {
 // so is a StealReply, so a reply always reaches the coordinator before the
 // result of the range it shortened.
 type activeRange struct {
-	mu   sync.Mutex
-	next uint32 // first item not yet started
-	end  uint32
-	done bool // result sent
+	mu       sync.Mutex
+	next     uint32 // first item not yet started
+	end      uint32
+	done     bool      // result sent
+	started  time.Time // first block claimed
+	computed uint32    // items finished, for the live pace
 }
 
 // claim returns the next block to compute, or ok=false when the range is done.
@@ -34,9 +37,33 @@ func (a *activeRange) claim() (lo, hi uint32, ok bool) {
 	if a.next >= a.end {
 		return 0, 0, false
 	}
+	if a.started.IsZero() {
+		a.started = time.Now()
+	}
 	lo, hi = a.next, min(a.next+stealBlock, a.end)
 	a.next = hi
 	return lo, hi, true
+}
+
+// finished records n more items computed.
+func (a *activeRange) finished(n uint32) {
+	a.mu.Lock()
+	a.computed += n
+	a.mu.Unlock()
+}
+
+// keepFor is the fraction of the items not yet started that this worker
+// keeps: split by its live pace on this range against the thief's rate when
+// both are known, so the two finish together, and the coordinator's keep
+// otherwise. Called with a.mu held.
+func (a *activeRange) keepFor(s *pb.Steal) float64 {
+	if s.ThiefRate > 0 && a.computed > 0 {
+		if secs := time.Since(a.started).Seconds(); secs > 0 {
+			pace := float64(a.computed) / secs
+			return pace / (pace + s.ThiefRate)
+		}
+	}
+	return s.Keep
 }
 
 type ranges struct {
@@ -77,8 +104,8 @@ func (w *Worker) steal(s *pb.Steal, send func(*pb.WorkerMessage)) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.done && s.Keep >= 0 && s.Keep < 1 && a.next < a.end {
-		keep := uint32(math.Ceil(float64(a.end-a.next) * s.Keep))
+	if f := a.keepFor(s); !a.done && f >= 0 && f < 1 && a.next < a.end {
+		keep := uint32(math.Ceil(float64(a.end-a.next) * f))
 		// Giving away less than a block is not worth a round trip.
 		if a.end-(a.next+keep) >= stealBlock {
 			a.end = a.next + keep

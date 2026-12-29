@@ -343,6 +343,7 @@ func (w *Worker) process(ctx context.Context, p *kernel.Processor, ch *pb.Chunk,
 			}
 			// The speed factor is read per block, so a slowdown takes effect mid-range.
 			p.Run(ch.JobSeed, lo, hi, w.emulate*w.slowFactor(), out[lo-ch.Begin:hi-ch.Begin])
+			a.finished(hi - lo)
 		}
 	}
 	ms := float64(time.Since(start).Microseconds()) / 1000

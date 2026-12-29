@@ -46,14 +46,17 @@ message CoordinatorMessage {
   }
 }
 
-// Steal asks a worker to give up the tail of a range it is computing: it keeps
-// the fraction keep of the items it has not started yet, and answers with a
-// StealReply before the result of the shortened range.
+// Steal asks a worker to give up the tail of a range it is computing, and to
+// answer with a StealReply before the result of the shortened range. With
+// thief_rate set and some of the range done, the worker splits what is left
+// by its own live pace against the thief's rate, so both finish together;
+// otherwise it keeps the fraction keep of the items not yet started.
 message Steal {
   uint64 job_id = 1;
   uint32 chunk_id = 2;
   uint32 attempt = 3;
   double keep = 4;
+  double thief_rate = 5; // images per second
 }
 
 // StealReply gives the range's new end. new_end equal to the old end means

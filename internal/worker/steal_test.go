@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -124,5 +125,16 @@ func TestNoStealAfterTheRangeOrWhileFrozen(t *testing.T) {
 	}
 	if a := w.ranges.get(rangeKey{5, 1, 0}); a.end != 40 {
 		t.Fatalf("a frozen worker's range was cut to %d", a.end)
+	}
+}
+
+func TestStealSplitsByLivePace(t *testing.T) {
+	a := &activeRange{next: 40, end: 140, started: time.Now().Add(-time.Second), computed: 40} // 40 images/s
+	if f := a.keepFor(&pb.Steal{Keep: 0.5, ThiefRate: 360}); math.Abs(f-0.1) > 0.01 {
+		t.Fatalf("keep %.3f, want about 0.1 (40 / (40 + 360))", f)
+	}
+	a.computed = 0 // nothing done yet: no pace, so the coordinator's keep
+	if f := a.keepFor(&pb.Steal{Keep: 0.5, ThiefRate: 360}); f != 0.5 {
+		t.Fatalf("keep %.3f, want 0.5", f)
 	}
 }

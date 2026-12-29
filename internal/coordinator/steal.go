@@ -20,9 +20,9 @@ const stealTimeout = time.Second
 // The coordinator does not know how far the victim has got, and estimating
 // it from the victim's measured rate fails exactly when stealing matters: a
 // worker that has just slowed down still has its old, fast rate. So it only
-// picks the victim; the victim knows its position and refuses if too little
-// is left (see the worker). For the same reason the first cut may leave a
-// slowed victim too much; the thief then steals again when it finishes.
+// picks the victim and sends the thief's rate; the victim knows its position
+// and its live pace, makes the cut itself, and refuses if too little is left
+// (see the worker). keep, from measured rates, is only its fallback.
 func (c *Coordinator) stealForLocked(j *job, thief *worker) {
 	if !c.stealing || j.finished || thief.state != pb.WorkerState_ALIVE {
 		return
@@ -59,7 +59,7 @@ func (c *Coordinator) stealForLocked(j *job, thief *worker) {
 	}
 	keep := victimRate / (victimRate + thiefRate)
 	if victim.w.enqueue(&pb.CoordinatorMessage{Msg: &pb.CoordinatorMessage_Steal{Steal: &pb.Steal{
-		JobId: j.id, ChunkId: victimKey.chunk, Attempt: victimKey.attempt, Keep: keep,
+		JobId: j.id, ChunkId: victimKey.chunk, Attempt: victimKey.attempt, Keep: keep, ThiefRate: thiefRate,
 	}}}) {
 		victim.stealTo, victim.stealAt = thief, now
 	}
