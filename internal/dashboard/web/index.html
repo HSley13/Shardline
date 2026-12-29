@@ -311,6 +311,8 @@ button.primary:hover { opacity: .85; background: var(--ink); }
     <div class="showcase-controls">
       <span class="ctl-label" data-i18n="mode_label">Mode</span>
       <span class="seg"><button type="button" id="modeAdaptive" data-i18n="mode_adaptive">Adaptive</button><button type="button" id="modeStatic" data-i18n="mode_static">Static</button></span>
+      <span class="ctl-label" data-i18n="steal_label" title="Idle workers take over the unstarted tail of a slower worker's range, within the same job">Work stealing</span>
+      <span class="seg"><button type="button" id="stealOn" data-i18n="steal_on">On</button><button type="button" id="stealOff" data-i18n="steal_off">Off</button></span>
       <button type="button" id="resetBtn" data-i18n="reset">Reset cluster</button>
       <button type="button" id="restartBtn" data-i18n="restart_fresh">Restart fresh</button>
       <button type="button" id="standbyBtn" data-i18n="standby_btn">Standby</button>
@@ -458,7 +460,10 @@ const I18N = {
     delete_confirm: "Delete my account", cancel: "Cancel", deleted: "Your account was deleted",
     tile_accuracy: "Model accuracy, last 20 jobs", acc_note: "the same model on the same test images, so it stays put however the work is split",
     live: "Live", reconnecting: "Reconnecting…", connecting: "Connecting…",
-    mode_on: "Adaptive re-sharding", mode_off: "Static baseline", mode_standby: "Standby",
+    mode_on: "Adaptive re-sharding", mode_off: "Static baseline", mode_standby: "Standby", mode_steal: "{mode} + work stealing",
+    steal_label: "Work stealing", steal_on: "On", steal_off: "Off", ev_STEAL: "Work stolen",
+    tl_steal: "Job {job}: idle workers took over {items} unstarted images ({ranges} range(s)) from {from}",
+    nx_stolen: " Meanwhile, in {n} job(s), idle workers took over the unstarted tail of {worker}'s range, so those jobs did not wait for it.",
     standby_title: "The cluster is on standby",
     standby_text: "The workers are connected but idle. Start a fresh run: the plan epoch begins at 0, the workers join one by one, and every chart, metric and CSV file starts empty.",
     start_fresh: "Start a fresh run", restart_fresh: "Restart fresh", standby_btn: "Standby",
@@ -563,7 +568,10 @@ const I18N = {
     delete_confirm: "刪除我的帳號", cancel: "取消", deleted: "你的帳號已刪除",
     tile_accuracy: "模型準確率（最近 20 筆）", acc_note: "同一模型、同一批測試影像，無論如何分配工作，結果都不變",
     live: "即時連線", reconnecting: "重新連線中…", connecting: "連線中…",
-    mode_on: "自適應重新分片", mode_off: "靜態基準", mode_standby: "待命中",
+    mode_on: "自適應重新分片", mode_off: "靜態基準", mode_standby: "待命中", mode_steal: "{mode} + 工作竊取",
+    steal_label: "工作竊取", steal_on: "開", steal_off: "關", ev_STEAL: "工作被接手",
+    tl_steal: "工作 {job}：閒置的工作節點接手了 {from} 尚未開始的 {items} 張影像（{ranges} 段）",
+    nx_stolen: " 同時，有 {n} 個工作由閒置的工作節點接手了 {worker} 尚未開始的尾段，所以這些工作不必等它。",
     standby_title: "叢集待命中",
     standby_text: "工作節點已連線但閒置。開始新的執行後，分片計畫版本從 0 開始，工作節點逐一加入，所有圖表、指標與 CSV 檔案都從空白開始。",
     start_fresh: "開始新的執行", restart_fresh: "重新開始", standby_btn: "待命",
@@ -796,12 +804,15 @@ function render(s) {
   $("epoch").textContent = st.planEpoch;
   const lastReshard = [...s.events].reverse().find((e) => e.type === "RESHARD");
   $("epochNote").textContent = lastReshard ? t("epoch_last", { reason: reasonText((lastReshard.details.match(/reason=(\S+)/) || [, ""])[1]) }) : " ";
-  $("mode").textContent = t(st.standby ? "mode_standby" : st.adaptive ? "mode_on" : "mode_off");
+  const modeText = t(st.adaptive ? "mode_on" : "mode_off");
+  $("mode").textContent = st.standby ? t("mode_standby") : st.workStealing ? t("mode_steal", { mode: modeText }) : modeText;
   $("standbyPanel").style.display = st.standby ? "block" : "none";
   $("standbyBtn").style.display = st.standby ? "none" : "";
   $("restartBtn").style.display = st.standby ? "none" : "";
   $("modeAdaptive").setAttribute("aria-pressed", String(st.adaptive));
   $("modeStatic").setAttribute("aria-pressed", String(!st.adaptive));
+  $("stealOn").setAttribute("aria-pressed", String(!!st.workStealing));
+  $("stealOff").setAttribute("aria-pressed", String(!st.workStealing));
   renderShowcase(s);
   liveF = liveFocus(s);
   renderLive(s);
@@ -1071,7 +1082,7 @@ function renderLatency(s) {
 }
 
 // ---- events ------------------------------------------------------------
-const EVENT_ICON = { SUSPECTED: ["▲", "--warning"], DEAD: ["✕", "--critical"], JOB_FAILED: ["✕", "--critical"], RECOVERED: ["●", "--good"], WORKER_JOINED: ["●", "--good"], CONTROL: ["▶", "--s1"] };
+const EVENT_ICON = { SUSPECTED: ["▲", "--warning"], DEAD: ["✕", "--critical"], JOB_FAILED: ["✕", "--critical"], RECOVERED: ["●", "--good"], WORKER_JOINED: ["●", "--good"], CONTROL: ["▶", "--s1"], STEAL: ["⇄", "--s3"] };
 function renderEvents(events) {
   // Scenario steps are narrated in the showcase banner; keep only start/end here.
   const shown = events.filter((e) => !(e.type === "SCENARIO" && e.details.startsWith("step ")));
@@ -1140,10 +1151,13 @@ function liveNext(f, s, w, after) {
   const reshard = after.find((e) => e.type === "RESHARD" && moves(e).some((m) => m.name === name) && /reason=DRIFT/.test(e.details));
   const share = reshard && moves(reshard).find((m) => m.name === name);
   switch (f.action) {
-    case "SLOW": case "FAST":
-      if (!s.state.adaptive) return t("nx_static", { worker: name });
-      if (share) return t("nx_rebalanced", { worker: name, secs: secsSince(f, reshard), from: fmtPct(share.from), to: fmtPct(share.to) });
-      return t(w.drift > 0.2 ? "nx_wait_drift" : "nx_window", { worker: name, drift: (100 * w.drift).toFixed(0) + " %" });
+    case "SLOW": case "FAST": {
+      const n = after.filter((e) => e.type === "STEAL" && new RegExp("[=,]" + name + ":").test(e.details)).length;
+      const stolen = n ? t("nx_stolen", { n, worker: name }) : "";
+      if (!s.state.adaptive) return t("nx_static", { worker: name }) + stolen;
+      if (share) return t("nx_rebalanced", { worker: name, secs: secsSince(f, reshard), from: fmtPct(share.from), to: fmtPct(share.to) }) + stolen;
+      return t(w.drift > 0.2 ? "nx_wait_drift" : "nx_window", { worker: name, drift: (100 * w.drift).toFixed(0) + " %" }) + stolen;
+    }
     case "FREEZE": {
       const dead = find("DEAD"), susp = find("SUSPECTED");
       if (dead) return t("nx_freeze_dead", { worker: name, secs: secsSince(f, dead) });
@@ -1176,6 +1190,9 @@ function timelineText(e) {
     case "RESHARD":
       return t("tl_reshard", { reason: reasonText((e.details.match(/reason=(\S+)/) || [, ""])[1]),
         moves: moves(e).map((m) => `${m.name} ${fmtPct(m.from)} → ${fmtPct(m.to)}`).join(" · ") });
+    case "STEAL":
+      return t("tl_steal", { job: (e.details.match(/job=(\d+)/) || [, ""])[1], ranges: (e.details.match(/ranges=(\d+)/) || [, ""])[1],
+        items: (e.details.match(/items=(\d+)/) || [, ""])[1], from: ((e.details.match(/from=(\S+)/) || [, ""])[1]).replace(/:\d+/g, "").replace(/,/g, ", ") });
     case "REASSIGN": {
       const to = [...((e.details.match(/to=\[(.*)\]/) || [, ""])[1]).matchAll(/([\w.-]+)\[/g)].map((m) => m[1]);
       return t("tl_reassign", { worker: e.worker, range: (e.details.match(/items=(\[\d+,\d+\))/) || [, ""])[1], job: (e.details.match(/job=(\d+)/) || [, ""])[1], to: to.join(", ") });
@@ -1420,6 +1437,8 @@ function renderShowcase(s) {
   $("resetBtn").disabled = running;
   $("modeAdaptive").disabled = running;
   $("modeStatic").disabled = running;
+  $("stealOn").disabled = running;
+  $("stealOff").disabled = running;
 
   const banner = $("banner");
   banner.style.display = sc.status.running ? "block" : "none";
@@ -1463,6 +1482,8 @@ $("stopBtn").addEventListener("click", () => post("api/scenario/stop", {}, t("st
 $("resetBtn").addEventListener("click", () => post("api/reset", {}, t("reset_done")));
 $("modeAdaptive").addEventListener("click", () => post("api/mode", { adaptive: true }, t("mode_set")));
 $("modeStatic").addEventListener("click", () => post("api/mode", { adaptive: false }, t("mode_set")));
+$("stealOn").addEventListener("click", () => post("api/mode", { stealing: true }, t("mode_set")));
+$("stealOff").addEventListener("click", () => post("api/mode", { stealing: false }, t("mode_set")));
 
 window.addEventListener("resize", () => { if (last) { renderThroughput([...last.state.workers], last); renderLatency(last); } });
 applyStatic();
