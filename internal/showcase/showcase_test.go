@@ -19,10 +19,12 @@ type fakeCluster struct {
 	adaptive bool
 	resets   int
 	actions  []string
+	stealing bool
+	steals   []bool // every SetStealing, in order
 }
 
 func newFake(n int) *fakeCluster {
-	f := &fakeCluster{}
+	f := &fakeCluster{stealing: true}
 	for i, name := range []string{"fast", "medium", "slow", "tiny"}[:n] {
 		f.workers = append(f.workers, &pb.WorkerInfo{Name: name, State: pb.WorkerState_ALIVE, SpeedScore: float64(100 - 25*i), AssignedRatio: 1 / float64(n)})
 	}
@@ -36,7 +38,7 @@ func (f *fakeCluster) emit(typ, worker, details string) {
 func (f *fakeCluster) State() *pb.ClusterState {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return &pb.ClusterState{Workers: f.workers, Adaptive: f.adaptive}
+	return &pb.ClusterState{Workers: f.workers, Adaptive: f.adaptive, WorkStealing: f.stealing}
 }
 
 func (f *fakeCluster) Events(int) []eventlog.Event {
@@ -76,7 +78,13 @@ func (f *fakeCluster) ControlWorker(name string, ctl *pb.WorkerControl) error {
 	return nil
 }
 
-func (f *fakeCluster) SetAdaptive(on bool)     { f.mu.Lock(); f.adaptive = on; f.mu.Unlock() }
+func (f *fakeCluster) SetAdaptive(on bool) { f.mu.Lock(); f.adaptive = on; f.mu.Unlock() }
+func (f *fakeCluster) SetStealing(on bool) {
+	f.mu.Lock()
+	f.stealing = on
+	f.steals = append(f.steals, on)
+	f.mu.Unlock()
+}
 func (f *fakeCluster) Reset()                  { f.mu.Lock(); f.resets++; f.mu.Unlock() }
 func (f *fakeCluster) Announce(string, string) {}
 
@@ -105,7 +113,7 @@ func TestEveryScenarioCompletesWithItsMetrics(t *testing.T) {
 		"adapt":   {"lat_baseline", "time_to_reshard", "share_before", "share_after", "lat_after_reshard", "time_to_restore_share", "lat_healed"},
 		"crash":   {"detect_crash", "time_to_dead", "time_to_rejoin", "reassigned_chunks", "failed_jobs"},
 		"hang":    {"detect_hang", "time_to_dead", "time_to_recover"},
-		"compare": {"lat_baseline", "lat_static", "lat_adaptive", "improvement", "lat_ideal"},
+		"compare": {"lat_baseline", "lat_static", "lat_adaptive", "improvement", "lat_stealing", "improvement_stealing", "lat_ideal"},
 	}
 	for _, info := range New(newFake(4)).Catalog() {
 		f := newFake(4)
@@ -205,5 +213,31 @@ func TestRankingPrefersMeasuredThroughput(t *testing.T) {
 	st.Workers[2].ItemsPerS = 0
 	if got := aliveBySpeed(st); !slices.Equal(got, []string{"pi-fast", "laptop", "pi-tiny"}) {
 		t.Fatalf("declared ranking: %v", got)
+	}
+}
+
+func TestStealingIsIsolatedPerScenario(t *testing.T) {
+	// The slowdown scenario measures re-balancing alone: stealing is off while
+	// it runs and back on after.
+	f := newFake(4)
+	r := New(f)
+	r.scale = 0.001
+	if err := r.Start("adapt"); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, r)
+	if !slices.Equal(f.steals, []bool{false, true}) || !f.stealing {
+		t.Fatalf("adapt: stealing switched %v, now %v; want off then back on", f.steals, f.stealing)
+	}
+	// The comparison runs static, adaptive, then adaptive with stealing.
+	f = newFake(4)
+	r = New(f)
+	r.scale = 0.001
+	if err := r.Start("compare"); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, r)
+	if !slices.Equal(f.steals, []bool{false, false, true}) {
+		t.Fatalf("compare: stealing per phase %v, want [false false true]", f.steals)
 	}
 }

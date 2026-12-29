@@ -30,6 +30,7 @@ type Cluster interface {
 	Jobs(n int) []eventlog.Job
 	ControlWorker(name string, ctl *pb.WorkerControl) error
 	SetAdaptive(on bool)
+	SetStealing(on bool)
 	Reset()
 	Announce(typ, details string)
 }
@@ -85,7 +86,7 @@ var catalog = []scenario{
 	{"adapt", 110 * time.Second, runAdapt},
 	{"crash", 45 * time.Second, runCrash},
 	{"hang", 40 * time.Second, runHang},
-	{"compare", 175 * time.Second, runCompare},
+	{"compare", 230 * time.Second, runCompare},
 }
 
 type Runner struct {
@@ -382,6 +383,13 @@ func (x *run) since(d time.Duration) time.Time { return time.Now().Add(-x.r.scal
 // slowdown slows w 3×, waits for the adaptive re-shard, holds, then heals and
 // waits for its share to come back. It records latency and timing metrics.
 func slowdown(x *run, w string, hold time.Duration) error {
+	// This scenario is about re-balancing between jobs. Work stealing would
+	// absorb the slowdown inside each job and hide what is being measured, so
+	// it is off for the duration (the comparison scenario measures it).
+	if x.r.c.State().WorkStealing {
+		x.r.c.SetStealing(false)
+		defer x.r.c.SetStealing(true)
+	}
 	before := x.share(w)
 	baseline := x.latency(x.since(15*time.Second), time.Now())
 	x.metric("lat_baseline", baseline, "ms", "")
@@ -528,9 +536,10 @@ func runHang(x *run) error {
 // adaptive — and compares job latency over the same window after each.
 func runCompare(x *run) error {
 	w := x.worker(1)
-	phase := func(adaptive bool, step string) (float64, error) {
+	phase := func(adaptive, stealing bool, step string) (float64, error) {
 		x.r.c.Reset()
 		x.r.c.SetAdaptive(adaptive)
+		x.r.c.SetStealing(stealing)
 		x.say(step, "worker", w)
 		if err := x.wait(15 * time.Second); err != nil {
 			return 0, err
@@ -568,17 +577,23 @@ func runCompare(x *run) error {
 		}
 	}
 
-	static, err := phase(false, "static")
+	static, err := phase(false, false, "static")
 	if err != nil {
 		return err
 	}
 	x.metric("lat_static", static, "ms", "")
-	adaptive, err := phase(true, "adaptive")
+	adaptive, err := phase(true, false, "adaptive")
 	if err != nil {
 		return err
 	}
 	x.metric("lat_adaptive", adaptive, "ms", "")
 	x.metric("improvement", 100*(static-adaptive)/static, "%", "")
+	stealing, err := phase(true, true, "stealing")
+	if err != nil {
+		return err
+	}
+	x.metric("lat_stealing", stealing, "ms", "")
+	x.metric("improvement_stealing", 100*(static-stealing)/static, "%", "")
 
 	// The best any plan can do: total capacity drops by 2/3 of w's.
 	if sw > 0 && total > sw*2/3 {
