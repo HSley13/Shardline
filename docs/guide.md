@@ -105,7 +105,7 @@ All screenshots come from a real local cluster: four workers with speeds 100, 60
 
 ![Throughput and latency charts during a slowdown](screenshots/05-charts.png)
 
-**After every command.** Clicking *Slow ×3* on medium opens a live panel: the numbers just before compared with now, what the cluster is waiting for, and each reaction with its time since the click. Here the re-balance came 10.8 s later.
+**After every command.** Clicking *Slow ×3* on medium opens a live panel: the numbers just before compared with now, what the cluster is waiting for, and each reaction with its time since the click. Here idle workers took over about 4,000 of medium's images within the first 11 seconds, and the re-balance came 11.5 s after the click.
 
 ![Live panel after a Slow ×3 command](screenshots/11-live-panel.png)
 
