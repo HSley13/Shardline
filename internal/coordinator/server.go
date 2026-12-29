@@ -19,6 +19,7 @@ import (
 	"github.com/HSley13/shardline/internal/eventlog"
 	"github.com/HSley13/shardline/internal/pb"
 	"github.com/HSley13/shardline/internal/showcase"
+	"github.com/HSley13/shardline/internal/webjoin"
 )
 
 // Run listens on the configured addresses and serves until ctx ends.
@@ -68,7 +69,15 @@ func (c *Coordinator) Serve(ctx context.Context, lis, httpLis net.Listener) erro
 		runner := showcase.New(c)
 		c.SetBeforeLifecycle(runner.Stop)
 		defer runner.Stop()
-		hs = &http.Server{Handler: dashboard.Handler(c, dashboard.Options{Auth: c.auth, Showcase: runner}), ReadHeaderTimeout: 5 * time.Second}
+		opts := dashboard.Options{Auth: c.auth, Showcase: runner}
+		// With a join code, workers can also join through the dashboard's
+		// address, over a WebSocket (see webjoin); gs.Stop closes the listener.
+		if c.cfg.JoinToken != "" {
+			web := webjoin.NewListener()
+			go gs.Serve(web)
+			opts.Join = web
+		}
+		hs = &http.Server{Handler: dashboard.Handler(c, opts), ReadHeaderTimeout: 5 * time.Second}
 		go func() {
 			if err := hs.Serve(httpLis); !errors.Is(err, http.ErrServerClosed) {
 				errc <- err
