@@ -8,9 +8,13 @@ import (
 	"github.com/HSley13/shardline/internal/pb"
 )
 
-// stealBlock is how many items a worker computes between looks at its range's
-// end, which a steal can move: the most it can run past a cut.
-const stealBlock = 8
+const (
+	// stealBlock is how many items a worker computes between looks at its
+	// range's end, which a steal can move: the most it can run past a cut.
+	stealBlock = 4
+	// minGive is the fewest items worth giving away: less is not worth a round trip.
+	minGive = 8
+)
 
 type rangeKey struct {
 	job            uint64
@@ -105,9 +109,9 @@ func (w *Worker) steal(s *pb.Steal, send func(*pb.WorkerMessage)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if f := a.keepFor(s); !a.done && f >= 0 && f < 1 && a.next < a.end {
-		keep := uint32(math.Ceil(float64(a.end-a.next) * f))
-		// Giving away less than a block is not worth a round trip.
-		if a.end-(a.next+keep) >= stealBlock {
+		// Rounded down: the block in progress already keeps the worker busy.
+		keep := uint32(math.Floor(float64(a.end-a.next) * f))
+		if a.end-(a.next+keep) >= minGive {
 			a.end = a.next + keep
 		}
 	}
