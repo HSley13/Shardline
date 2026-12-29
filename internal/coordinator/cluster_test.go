@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -726,4 +727,78 @@ func TestWorkStealingAbsorbsASlowdownWithinAJob(t *testing.T) {
 		t.Fatalf("with stealing %.0f ms, without %.0f ms: expected a large reduction", with.LatencyMs, without.LatencyMs)
 	}
 	t.Logf("job latency without stealing %.0f ms, with %.0f ms", without.LatencyMs, with.LatencyMs)
+}
+
+func TestJoinOverTheWeb(t *testing.T) {
+	cfg, err := config.ParseCoordinator(nil, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fast(true)(&cfg)
+	cfg.ResultsDir = t.TempDir()
+	cfg.UsersFile = filepath.Join(t.TempDir(), "users.json")
+	cfg.JoinToken = "join-secret"
+	c, err := coordinator.New(cfg, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lis, _ := net.Listen("tcp", "127.0.0.1:0")
+	httpLis, _ := net.Listen("tcp", "127.0.0.1:0")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- c.Serve(ctx, lis, httpLis) }()
+	t.Cleanup(func() { cancel(); <-done })
+	web := "http://" + httpLis.Addr().String()
+
+	start := func(name, token string) *worker.Worker {
+		w := worker.New(config.Worker{CoordinatorAddr: web, Name: name, Speed: 100, Threads: 1, JoinToken: token, Host: "guest"}, quiet)
+		wctx, stop := context.WithCancel(ctx)
+		go w.Run(wctx)
+		t.Cleanup(func() { stop(); w.Abort() })
+		return w
+	}
+	start("intruder", "wrong")
+	start("guest", "join-secret")
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		st := c.State()
+		if len(st.Workers) == 1 && st.Workers[0].Name == "guest" && st.Workers[0].State == pb.WorkerState_ALIVE {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("only the worker with the join code should join over the web: %v", st.Workers)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	res, err := c.SubmitJob(ctx, &pb.JobRequest{JobSeed: 4, NumItems: 120})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Verify(res.Checksums, 4, 120, "all", nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoWebJoinWithoutAJoinCode(t *testing.T) {
+	cfg, _ := config.ParseCoordinator(nil, io.Discard)
+	cfg.ResultsDir = t.TempDir()
+	cfg.UsersFile = filepath.Join(t.TempDir(), "users.json")
+	c, err := coordinator.New(cfg, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lis, _ := net.Listen("tcp", "127.0.0.1:0")
+	httpLis, _ := net.Listen("tcp", "127.0.0.1:0")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- c.Serve(ctx, lis, httpLis) }()
+	t.Cleanup(func() { cancel(); <-done })
+	res, err := http.Get("http://" + httpLis.Addr().String() + "/join")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("/join without a join code: %d, want 404", res.StatusCode)
+	}
 }
