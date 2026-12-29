@@ -687,3 +687,43 @@ func TestMeasuredSpeedIsReported(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkStealingAbsorbsASlowdownWithinAJob(t *testing.T) {
+	cl := newCluster(t, fast(false)) // a fixed plan, so only stealing can help
+	cl.addWorker("a", 100, "")
+	cl.addWorker("b", 100, "")
+	cl.addWorker("slowed", 100, "")
+	cl.waitFor("3 workers", 10*time.Second, alive(3))
+	for seed := range uint64(3) { // measure everyone's rate first
+		if _, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: seed, NumItems: 90}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cl.control("slowed", pb.WorkerControl_SLOW, 10)
+
+	run := func(seed uint64) *pb.JobResult {
+		t.Helper()
+		res, err := cl.c.SubmitJob(cl.ctx, &pb.JobRequest{JobSeed: seed, NumItems: 300})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Verify(res.Checksums, seed, 300, "all", nil); err != nil {
+			t.Fatalf("job %d: %v", seed, err)
+		}
+		return res
+	}
+	cl.c.SetStealing(false)
+	without := run(10)
+	if cl.hasEvent(eventlog.Steal, "", "") {
+		t.Fatal("no steals while stealing is off")
+	}
+	cl.c.SetStealing(true)
+	with := run(11)
+	if !cl.hasEvent(eventlog.Steal, "", "from=slowed") {
+		t.Fatalf("the idle workers should have stolen from the slowed one; events: %v", cl.c.Events(20))
+	}
+	if with.LatencyMs > 0.6*without.LatencyMs {
+		t.Fatalf("with stealing %.0f ms, without %.0f ms: expected a large reduction", with.LatencyMs, without.LatencyMs)
+	}
+	t.Logf("job latency without stealing %.0f ms, with %.0f ms", without.LatencyMs, with.LatencyMs)
+}

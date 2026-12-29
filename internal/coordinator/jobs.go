@@ -33,6 +33,8 @@ type pendingChunk struct {
 	begin, end uint32
 	sent       time.Time
 	deadline   time.Time
+	stealTo    *worker   // a steal request is in flight for this worker
+	stealAt    time.Time // when it was sent
 }
 
 type job struct {
@@ -48,6 +50,7 @@ type job struct {
 	pending    map[chunkKey]*pendingChunk
 	nextChunk  uint32
 	reassigned uint32
+	stolen     uint32 // ranges taken over by idle workers
 	timings    []*pb.ChunkTiming
 	finished   bool
 	err        error
@@ -317,7 +320,9 @@ func (c *Coordinator) deliver(w *worker, r *pb.ChunkResult) {
 	if j.asm.Done() {
 		c.jobsCompleted++
 		j.finishLocked(nil)
+		return
 	}
+	c.stealForLocked(j, w)
 }
 
 func msSince(t time.Time) float64 { return float64(time.Since(t).Microseconds()) / 1000 }

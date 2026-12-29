@@ -27,6 +27,7 @@ type Coordinator struct {
 
 	cfg        config.Coordinator // cfg.Adaptive can change at runtime (guarded by mu)
 	adaptive0  bool               // the configured mode, restored by Reset
+	stealing0  bool               // the configured work stealing, restored by Reset
 	log        *slog.Logger
 	det        detector.Config
 	rec        *eventlog.Recorder
@@ -51,6 +52,7 @@ type Coordinator struct {
 	nextJobID     uint64
 	jobsCompleted uint64
 	run           uint64    // incremented by Start; jobs of an earlier run are not recorded
+	stealing      bool      // idle workers take over the tail of slower ranges
 	standby       bool      // no jobs run until Start
 	lastViewer    time.Time // last time someone watched the dashboard
 }
@@ -130,6 +132,8 @@ func New(cfg config.Coordinator, log *slog.Logger) (*Coordinator, error) {
 		lastViewer: time.Now(),
 		cfg:        cfg,
 		adaptive0:  cfg.Adaptive,
+		stealing0:  cfg.WorkStealing,
+		stealing:   cfg.WorkStealing,
 		log:        log,
 		det:        detector.Config{Heartbeat: cfg.Heartbeat, SuspectAfter: cfg.SuspectAfter, DeadAfter: cfg.DeadAfter},
 		rec:        rec,
@@ -206,7 +210,7 @@ func (c *Coordinator) Reset() {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.cfg.Adaptive = c.adaptive0
+	c.cfg.Adaptive, c.stealing = c.adaptive0, c.stealing0
 	weights := map[uint32]float64{}
 	for _, w := range c.workers {
 		w.window = metrics.NewWindow(c.cfg.Window)
@@ -249,6 +253,7 @@ func (c *Coordinator) Start() error {
 	c.lastJob = nil
 	c.run++
 	c.cfg.Adaptive, c.cfg.ResultsDir = c.adaptive0, dir
+	c.stealing = c.stealing0
 	c.mon = monitor.New(c.monCfg)
 	c.standby, c.lastViewer = false, time.Now()
 	if err := c.rec.Restart(dir, redacted(c.cfg)); err != nil {
@@ -518,6 +523,7 @@ func (c *Coordinator) supervise(now time.Time) {
 			sends = append(sends, c.setStateLocked(w, s, why)...)
 		}
 	}
+	c.expireStealsLocked(now)
 	for _, j := range c.jobs {
 		for key, p := range j.pending {
 			if now.After(p.deadline) {
@@ -586,6 +592,7 @@ func (c *Coordinator) State() *pb.ClusterState {
 		PlanEpoch:     c.epoch,
 		JobsCompleted: c.jobsCompleted,
 		Adaptive:      c.cfg.Adaptive,
+		WorkStealing:  c.stealing,
 		Standby:       c.standby,
 	}
 	for _, w := range c.sortedLocked() {

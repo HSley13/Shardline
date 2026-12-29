@@ -71,6 +71,8 @@ func (c *Coordinator) Connect(stream pb.Coordinator_ConnectServer) error {
 				c.heartbeat(w)
 			case *pb.WorkerMessage_Result:
 				c.deliver(w, msg.Result)
+			case *pb.WorkerMessage_StealReply:
+				c.stealReply(w, msg.StealReply)
 			}
 		}
 	}()

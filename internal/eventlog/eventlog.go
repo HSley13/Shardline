@@ -32,6 +32,7 @@ const (
 	Start        = "START"    // a fresh run began (epoch 0)
 	Standby      = "STANDBY"  // jobs paused until the next Start
 	Control      = "CONTROL"  // a slow, fast, freeze, crash or heal command sent to a worker
+	Steal        = "STEAL"    // an idle worker took over the tail of another's range
 )
 
 const recentCap = 200
