@@ -241,9 +241,9 @@ run_demo() {
   step 15 "1–2. Four workers joined (speeds 100/60/25/10); shards are 51/31/13/5 %. Steady state…"
   ctl slow medium 3 >/dev/null
   step 25 "3. medium is now 3× slower. After 2 drift checks (~10 s) the coordinator re-shards it down."
-  if [ "$MODE" = docker ]; then docker kill shardline-worker-slow-1 >/dev/null; else ctl crash slow >/dev/null; fi
+  if [ "$MODE" = docker ]; then docker kill shardline-local-worker-slow-1 >/dev/null; else ctl crash slow >/dev/null; fi
   step 15 "4. slow crashed: its stream broke → SUSPECTED at once, chunk reassigned, DEAD after 10 s."
-  if [ "$MODE" = docker ]; then docker start shardline-worker-slow-1 >/dev/null; fi
+  if [ "$MODE" = docker ]; then docker start shardline-local-worker-slow-1 >/dev/null; fi
   step 15 "5. slow restarts and rejoins → immediate re-shard back to four workers."
   ctl freeze tiny >/dev/null
   step 15 "6. tiny is frozen (a hang): no heartbeats → SUSPECTED at 6 s, DEAD at 10 s."

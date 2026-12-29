@@ -216,9 +216,9 @@ Every role is a subcommand of one executable (`bin/shardline` after `make`):
 | Command | What it does |
 |---------|--------------|
 | `docker compose up -d` / `down` | start / stop the coordinator, 4 workers and a client in containers |
-| `docker exec shardline-worker-medium-1 stress-ng --cpu 4 -t 60` | slow a worker with real CPU contention |
-| `docker kill shardline-worker-slow-1` / `docker start …` | crash a worker / bring it back |
-| `docker pause shardline-worker-tiny-1` / `unpause` | hang a worker / resume it |
+| `docker exec shardline-local-worker-medium-1 stress-ng --cpu 4 -t 60` | slow a worker with real CPU contention |
+| `docker kill shardline-local-worker-slow-1` / `docker start …` | crash a worker / bring it back |
+| `docker pause shardline-local-worker-tiny-1` / `unpause` | hang a worker / resume it |
 
 ### Settings
 

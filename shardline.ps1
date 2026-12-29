@@ -286,9 +286,9 @@ function Start-Demo {
     Step 15 '1-2. Four workers joined (speeds 100/60/25/10); shards are 51/31/13/5 %. Steady state...'
     Invoke-Ctl slow medium 3
     Step 25 '3. medium is now 3x slower. After 2 drift checks (~10 s) the coordinator re-shards it down.'
-    if ($Mode -eq 'docker') { docker kill shardline-worker-slow-1 | Out-Null } else { Invoke-Ctl crash slow }
+    if ($Mode -eq 'docker') { docker kill shardline-local-worker-slow-1 | Out-Null } else { Invoke-Ctl crash slow }
     Step 15 '4. slow crashed: its stream broke -> SUSPECTED at once, chunk reassigned, DEAD after 10 s.'
-    if ($Mode -eq 'docker') { docker start shardline-worker-slow-1 | Out-Null }
+    if ($Mode -eq 'docker') { docker start shardline-local-worker-slow-1 | Out-Null }
     Step 15 '5. slow restarts and rejoins -> immediate re-shard back to four workers.'
     Invoke-Ctl freeze tiny
     Step 15 '6. tiny is frozen (a hang): no heartbeats -> SUSPECTED at 6 s, DEAD at 10 s.'

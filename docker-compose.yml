@@ -1,7 +1,9 @@
 # Local emulated cluster: one coordinator, four workers of different speeds and
 # a client submitting jobs forever. Container names follow the pattern
-# shardline-<service>-1, e.g. `docker kill shardline-worker-slow-1`.
-name: shardline
+# shardline-local-<service>-1, e.g. `docker kill shardline-local-worker-slow-1`.
+# The project name differs from the permanent deployment's (deploy/), so the
+# launcher never starts or stops a deployed cluster on the same host.
+name: shardline-local
 
 x-image: &image
   image: ghcr.io/hsley13/shardline:${SHARDLINE_VERSION:-latest}
