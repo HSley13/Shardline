@@ -113,7 +113,7 @@ func TestEveryScenarioCompletesWithItsMetrics(t *testing.T) {
 		"adapt":   {"lat_baseline", "time_to_reshard", "share_before", "share_after", "lat_after_reshard", "time_to_restore_share", "lat_healed"},
 		"crash":   {"detect_crash", "time_to_dead", "time_to_rejoin", "reassigned_chunks", "failed_jobs"},
 		"hang":    {"detect_hang", "time_to_dead", "time_to_recover"},
-		"compare": {"lat_baseline", "lat_static", "lat_adaptive", "improvement", "lat_stealing", "improvement_stealing", "lat_ideal"},
+		"compare": {"lat_baseline", "lat_static", "lat_adaptive", "improvement", "lat_stealing", "improvement_stealing", "lat_adaptive_first", "lat_stealing_first", "lat_ideal"},
 	}
 	for _, info := range New(newFake(4)).Catalog() {
 		f := newFake(4)

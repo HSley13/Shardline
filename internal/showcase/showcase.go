@@ -536,27 +536,30 @@ func runHang(x *run) error {
 // adaptive — and compares job latency over the same window after each.
 func runCompare(x *run) error {
 	w := x.worker(1)
-	phase := func(adaptive, stealing bool, step string) (float64, error) {
+	// Each phase reports latency right after the slowdown (the first 10 s:
+	// how fast the cluster reacts) and once it has settled (15–40 s).
+	phase := func(adaptive, stealing bool, step string) (settled, first float64, err error) {
 		x.r.c.Reset()
 		x.r.c.SetAdaptive(adaptive)
 		x.r.c.SetStealing(stealing)
 		x.say(step, "worker", w)
 		if err := x.wait(15 * time.Second); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		t := time.Now()
 		if err := x.control(w, pb.WorkerControl_SLOW, 3); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		x.say(step+"_slow", "worker", w)
 		if err := x.wait(40 * time.Second); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
-		lat := x.latency(t.Add(x.r.scaled(15*time.Second)), time.Now())
+		settled = x.latency(t.Add(x.r.scaled(15*time.Second)), time.Now())
+		first = x.latency(t, t.Add(x.r.scaled(10*time.Second)))
 		if err := x.control(w, pb.WorkerControl_HEAL, 0); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
-		return lat, nil
+		return settled, first, nil
 	}
 
 	x.r.c.Reset()
@@ -577,23 +580,25 @@ func runCompare(x *run) error {
 		}
 	}
 
-	static, err := phase(false, false, "static")
+	static, _, err := phase(false, false, "static")
 	if err != nil {
 		return err
 	}
 	x.metric("lat_static", static, "ms", "")
-	adaptive, err := phase(true, false, "adaptive")
+	adaptive, adaptiveFirst, err := phase(true, false, "adaptive")
 	if err != nil {
 		return err
 	}
 	x.metric("lat_adaptive", adaptive, "ms", "")
 	x.metric("improvement", 100*(static-adaptive)/static, "%", "")
-	stealing, err := phase(true, true, "stealing")
+	stealing, stealingFirst, err := phase(true, true, "stealing")
 	if err != nil {
 		return err
 	}
 	x.metric("lat_stealing", stealing, "ms", "")
 	x.metric("improvement_stealing", 100*(static-stealing)/static, "%", "")
+	x.metric("lat_adaptive_first", adaptiveFirst, "ms", "")
+	x.metric("lat_stealing_first", stealingFirst, "ms", "")
 
 	// The best any plan can do: total capacity drops by 2/3 of w's.
 	if sw > 0 && total > sw*2/3 {
