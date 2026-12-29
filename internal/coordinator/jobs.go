@@ -50,7 +50,8 @@ type job struct {
 	pending    map[chunkKey]*pendingChunk
 	nextChunk  uint32
 	reassigned uint32
-	stolen     uint32 // ranges taken over by idle workers
+	stolen     uint32           // ranges taken over by idle workers
+	waiting    map[*worker]bool // idle workers waiting for a steal request in flight
 	timings    []*pb.ChunkTiming
 	finished   bool
 	err        error

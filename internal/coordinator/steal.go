@@ -37,12 +37,17 @@ func (c *Coordinator) stealForLocked(j *job, thief *worker) {
 		return
 	}
 	now := time.Now()
+	busy := false // a candidate exists, but a request is already in flight for it
 	var victim *pendingChunk
 	var victimKey chunkKey
 	var victimRate float64
 	var latest time.Time
 	for key, p := range j.pending {
-		if p.stealTo != nil || p.w.state != pb.WorkerState_ALIVE {
+		if p.w.state != pb.WorkerState_ALIVE {
+			continue
+		}
+		if p.stealTo != nil {
+			busy = true
 			continue
 		}
 		rate, _ := c.throughputLocked(p.w)
@@ -55,6 +60,13 @@ func (c *Coordinator) stealForLocked(j *job, thief *worker) {
 		}
 	}
 	if victim == nil {
+		if busy {
+			// Try again when that request is answered (see retryWaitingLocked).
+			if j.waiting == nil {
+				j.waiting = map[*worker]bool{}
+			}
+			j.waiting[thief] = true
+		}
 		return
 	}
 	keep := victimRate / (victimRate + thiefRate)
@@ -84,6 +96,7 @@ func (c *Coordinator) stealReply(w *worker, r *pb.StealReply) {
 	}
 	thief := p.stealTo
 	p.stealTo = nil
+	defer c.retryWaitingLocked(j)
 	if r.NewEnd >= p.end || r.NewEnd <= p.begin {
 		return // nothing given
 	}
@@ -96,13 +109,27 @@ func (c *Coordinator) stealReply(w *worker, r *pb.StealReply) {
 	c.rec.Event(eventlog.Steal, thief.name, c.epoch, fmt.Sprintf("job=%d from=%s items=[%d,%d)", j.id, w.name, begin, end))
 }
 
+// retryWaitingLocked gives the workers that were waiting for a request in
+// flight their turn, now that it is resolved.
+func (c *Coordinator) retryWaitingLocked(j *job) {
+	waiting := j.waiting
+	j.waiting = nil
+	for w := range waiting {
+		c.stealForLocked(j, w)
+	}
+}
+
 // expireStealsLocked forgets requests that were never answered.
 func (c *Coordinator) expireStealsLocked(now time.Time) {
 	for _, j := range c.jobs {
+		expired := false
 		for _, p := range j.pending {
 			if p.stealTo != nil && now.Sub(p.stealAt) > stealTimeout {
-				p.stealTo = nil
+				p.stealTo, expired = nil, true
 			}
+		}
+		if expired {
+			c.retryWaitingLocked(j)
 		}
 	}
 }
