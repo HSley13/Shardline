@@ -37,6 +37,11 @@ if ($PSCommandPath) {
 function Info($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 # throw rather than exit: under "irm | iex", exit would close the PowerShell window.
 function Fail($msg) { throw "shardline: $msg" }
+# How to stop: through "irm | iex" there is no script file to run again.
+function Get-StopHint {
+    if ($PSCommandPath) { return '.\shardline.ps1 stop' }
+    return 'run the same command again and choose 4 (Stop)'
+}
 function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
 # Quiet runs a native command with its output discarded and returns its exit
@@ -270,7 +275,7 @@ function Start-Local {
     Open-Url "http://localhost:$Port"
     Write-Host ''
     Write-Host "  The dashboard's Slow / Freeze / Crash / Heal buttons inject faults."
-    Write-Host '  Stop everything with:  .\shardline.ps1 stop'
+    Write-Host "  Stop everything:  $(Get-StopHint)"
 }
 
 function Step($seconds, $msg) {
@@ -294,7 +299,7 @@ function Start-Demo {
     Step 15 '6. tiny is frozen (a hang): no heartbeats -> SUSPECTED at 6 s, DEAD at 10 s.'
     Invoke-Ctl heal tiny; Invoke-Ctl heal medium
     Step 25 "7. Both healed: tiny RECOVERS; medium's throughput is noticed and it gets its share back."
-    Info 'Demo finished. The cluster keeps running; stop it with: .\shardline.ps1 stop'
+    Info "Demo finished. The cluster keeps running. To stop it: $(Get-StopHint)"
 }
 
 function Start-Live {

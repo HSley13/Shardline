@@ -24,6 +24,8 @@ case "$0" in
 esac
 
 say()  { printf '%s\n' "$*"; }
+# How to stop: through "curl | sh" there is no script file to run again.
+stop_hint() { if [ -f "$0" ]; then printf '%s stop' "$0"; else printf 'run the same command again and choose 4 (Stop)'; fi; }
 info() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -225,7 +227,7 @@ run_local() {
   open_url "http://localhost:$PORT"
   say ""
   say "  The dashboard's Slow / Freeze / Crash / Heal buttons inject faults."
-  say "  Stop everything with:  $0 stop"
+  say "  Stop everything:  $(stop_hint)"
 }
 
 step() { # seconds message
@@ -249,7 +251,7 @@ run_demo() {
   step 15 "6. tiny is frozen (a hang): no heartbeats → SUSPECTED at 6 s, DEAD at 10 s."
   ctl heal tiny >/dev/null; ctl heal medium >/dev/null
   step 25 "7. Both healed: tiny RECOVERS; medium's throughput is noticed and it gets its share back."
-  info "Demo finished. The cluster keeps running; stop it with: $0 stop"
+  info "Demo finished. The cluster keeps running. To stop it: $(stop_hint)"
 }
 
 run_live() {
