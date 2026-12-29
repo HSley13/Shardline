@@ -114,22 +114,61 @@ func (c *Coordinator) stealReply(w *worker, r *pb.StealReply) {
 	j.stolenFrom[w.name] += end - begin
 }
 
-// stealSummary describes a job's steals in one event, so that a slowed worker
-// stolen from in every job does not flood the event log:
-// "job=12 ranges=3 items=240 from=medium:200,slow:40".
-func stealSummary(j *job) string {
-	names := make([]string, 0, len(j.stolenFrom))
-	var items uint32
+// stealLogEvery bounds how often steals are written to the event log. Idle
+// workers take a few leftover images in almost every job, so one event per
+// job would drown the events that matter (slowdowns, re-balances, failures).
+const stealLogEvery = 5 * time.Second
+
+// stealTally accumulates steals until they are logged.
+type stealTally struct {
+	jobs, ranges int
+	from         map[string]uint32 // images taken over, by victim
+}
+
+// tallyStealsLocked adds a finished job's steals, and logs the tally at once
+// if nothing was logged recently: the first steals after a slowdown show up
+// immediately, and later ones at most every stealLogEvery.
+func (c *Coordinator) tallyStealsLocked(j *job, now time.Time) {
+	if j.stolen == 0 {
+		return
+	}
+	if c.steals.from == nil {
+		c.steals.from = map[string]uint32{}
+	}
+	c.steals.jobs++
+	c.steals.ranges += int(j.stolen)
 	for name, n := range j.stolenFrom {
+		c.steals.from[name] += n
+	}
+	c.flushStealsLocked(now)
+}
+
+// flushStealsLocked writes the tally as one event, unless one was written less
+// than stealLogEvery ago: "jobs=12 ranges=14 items=230 from=medium:200,tiny:30".
+func (c *Coordinator) flushStealsLocked(now time.Time) {
+	if c.steals.jobs == 0 || now.Sub(c.stealLogged) < stealLogEvery {
+		return
+	}
+	names := make([]string, 0, len(c.steals.from))
+	var items uint32
+	for name, n := range c.steals.from {
 		names = append(names, name)
 		items += n
 	}
-	sort.Strings(names)
+	// Largest first, so the slowed worker leads the list.
+	sort.Slice(names, func(a, b int) bool {
+		if c.steals.from[names[a]] != c.steals.from[names[b]] {
+			return c.steals.from[names[a]] > c.steals.from[names[b]]
+		}
+		return names[a] < names[b]
+	})
 	from := make([]string, len(names))
 	for i, name := range names {
-		from[i] = fmt.Sprintf("%s:%d", name, j.stolenFrom[name])
+		from[i] = fmt.Sprintf("%s:%d", name, c.steals.from[name])
 	}
-	return fmt.Sprintf("job=%d ranges=%d items=%d from=%s", j.id, j.stolen, items, strings.Join(from, ","))
+	c.rec.Event(eventlog.Steal, "", c.epoch, fmt.Sprintf("jobs=%d ranges=%d items=%d from=%s",
+		c.steals.jobs, c.steals.ranges, items, strings.Join(from, ",")))
+	c.steals, c.stealLogged = stealTally{}, now
 }
 
 // retryWaitingLocked gives the workers that were waiting for a request in

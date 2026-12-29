@@ -714,15 +714,35 @@ func TestWorkStealingAbsorbsASlowdownWithinAJob(t *testing.T) {
 		}
 		return res
 	}
+	steals := func() int {
+		n := 0
+		for _, e := range cl.c.Events(1000) {
+			if e.Type == eventlog.Steal {
+				n++
+			}
+		}
+		return n
+	}
+	before := steals() // the warm-up may have balanced a few leftover images
 	cl.c.SetStealing(false)
 	without := run(10)
-	if cl.hasEvent(eventlog.Steal, "", "") {
+	time.Sleep(6 * time.Second) // past the summary interval: anything pending is logged
+	if steals() != before {
 		t.Fatal("no steals while stealing is off")
 	}
 	cl.c.SetStealing(true)
+	start := time.Now()
 	with := run(11)
+	// The summary of the first steals after a quiet period is logged at once.
 	if !cl.hasEvent(eventlog.Steal, "", "slowed:") {
 		t.Fatalf("the idle workers should have stolen from the slowed one; events: %v", cl.c.Events(20))
+	}
+	for seed := uint64(12); seed < 16; seed++ {
+		run(seed)
+	}
+	// Steals happen in every job, but are summarized at most every 5 s.
+	if n, most := steals()-before, int(time.Since(start)/(5*time.Second))+2; n > most {
+		t.Fatalf("%d steal events in %v; the log should get at most %d", n, time.Since(start).Round(time.Second), most)
 	}
 	if with.LatencyMs > 0.6*without.LatencyMs {
 		t.Fatalf("with stealing %.0f ms, without %.0f ms: expected a large reduction", with.LatencyMs, without.LatencyMs)

@@ -100,8 +100,8 @@ func (c *Coordinator) SubmitJob(ctx context.Context, req *pb.JobRequest) (*pb.Jo
 	c.mu.Lock()
 	delete(c.jobs, j.id)
 	timings, reassigned := j.timings, j.reassigned
-	if j.stolen > 0 && j.run == c.run {
-		c.rec.Event(eventlog.Steal, "", j.epoch, stealSummary(j))
+	if j.run == c.run {
+		c.tallyStealsLocked(j, time.Now())
 	}
 	stale := j.run != c.run
 	c.mu.Unlock()

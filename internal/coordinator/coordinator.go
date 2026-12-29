@@ -51,10 +51,12 @@ type Coordinator struct {
 	nextProbe     uint64
 	nextJobID     uint64
 	jobsCompleted uint64
-	run           uint64    // incremented by Start; jobs of an earlier run are not recorded
-	stealing      bool      // idle workers take over the tail of slower ranges
-	standby       bool      // no jobs run until Start
-	lastViewer    time.Time // last time someone watched the dashboard
+	run           uint64     // incremented by Start; jobs of an earlier run are not recorded
+	stealing      bool       // idle workers take over the tail of slower ranges
+	steals        stealTally // steals not yet logged (see flushStealsLocked)
+	stealLogged   time.Time  // when steals were last logged
+	standby       bool       // no jobs run until Start
+	lastViewer    time.Time  // last time someone watched the dashboard
 }
 
 // worker is one Connect session. A worker that reconnects gets a new session
@@ -250,6 +252,7 @@ func (c *Coordinator) Start() error {
 	old := c.workers
 	c.workers, c.ratios = map[uint32]*worker{}, map[uint32]float64{}
 	c.epoch, c.jobsCompleted, c.nextJobID, c.nextWorkerID = 0, 0, 0, 0
+	c.steals, c.stealLogged = stealTally{}, time.Time{}
 	c.lastJob = nil
 	c.run++
 	c.cfg.Adaptive, c.cfg.ResultsDir = c.adaptive0, dir
@@ -524,6 +527,7 @@ func (c *Coordinator) supervise(now time.Time) {
 		}
 	}
 	c.expireStealsLocked(now)
+	c.flushStealsLocked(now)
 	for _, j := range c.jobs {
 		for key, p := range j.pending {
 			if now.After(p.deadline) {
