@@ -1,8 +1,8 @@
 # Test cases and results
 
-Generated from `go test -race -count=1 ./...` on 2026-12-29 (commit `5c7e43b`, go version go1.27.3 darwin/arm64, Darwin arm64).
+Generated from `go test -race -count=1 ./...` on 2026-12-29 (commit `5e1b695`, go version go1.27.3 darwin/arm64, Darwin arm64).
 
-**Result: 93 of 93 test cases passed**, with Go's race detector enabled.
+**Result: 97 of 97 test cases passed**, with Go's race detector enabled.
 
 The same suite runs in continuous integration on Linux, macOS and Windows for every push (https://github.com/HSley13/Shardline/actions). CI also starts a real cluster with the launch scripts (`shardline.sh` and `shardline.ps1`, including Windows PowerShell 5.1) and checks that jobs complete and that `stop` leaves no process behind. Measured system-level results from the Raspberry Pi deployment are in `results/final/`.
 
@@ -22,8 +22,9 @@ Run it yourself with `make test`.
 | `internal/monitor` | drift detection, hysteresis, cooldown, floor | 9 | 9/9 passed |
 | `internal/scheduler` | proportional split into ranges | 7 | 7/7 passed |
 | `internal/showcase` | scripted scenarios, their measurements, worker ranking, stealing per phase | 7 | 7/7 passed |
-| `internal/worker` | crash-restart delay; slow, fast and heal controls; steal requests and cut ranges | 7 | 7/7 passed |
-| `internal/coordinator` | integration: real gRPC cluster — jobs, crashes, hangs, adaptivity, standby, fresh runs, command log, classify on every worker, measured speeds, work stealing, secrets | 21 | 21/21 passed |
+| `internal/worker` | crash-restart delay; slow, fast and heal controls | 7 | 7/7 passed |
+| `internal/coordinator` | integration: real gRPC cluster — jobs, crashes, hangs, adaptivity, standby, fresh runs, command log, classify on every worker, measured speeds, work stealing, joining over the web, secrets | 23 | 23/23 passed |
+| `internal/webjoin` | a worker's gRPC connection inside a WebSocket | 2 | 2/2 passed |
 
 
 ## `internal/assembler`
@@ -43,11 +44,11 @@ accounts: registration rules, consent, sign-in, throttling, storage, deletion
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestRegisterLoginLogout` | ✅ pass | 0.02 s |
-| `TestRegistrationRules` | ✅ pass | 0.02 s |
-| `TestWrongPasswordsAreThrottled` | ✅ pass | 0.03 s |
+| `TestRegisterLoginLogout` | ✅ pass | 0.01 s |
+| `TestRegistrationRules` | ✅ pass | 0.01 s |
+| `TestWrongPasswordsAreThrottled` | ✅ pass | 0.02 s |
 | `TestFileStoresOnlyHashesAndSurvivesRestart` | ✅ pass | 0.01 s |
-| `TestDeleteAccount` | ✅ pass | 0.01 s |
+| `TestDeleteAccount` | ✅ pass | 0.02 s |
 
 ## `internal/config`
 
@@ -64,7 +65,7 @@ flags, environment fallbacks, validation
 
 ## `internal/dashboard`
 
-web API: sign-in protection, cookies, stream, actions, downloads, digits and classify
+web API: sign-in protection, cookies, stream, actions (including the stealing switch), downloads, digits and classify
 
 | Test case | Result | Time |
 |---|---|---|
@@ -76,7 +77,7 @@ web API: sign-in protection, cookies, stream, actions, downloads, digits and cla
 | `TestControl` | ✅ pass | 0.01 s |
 | `TestModeResetLifecycle` | ✅ pass | 0.01 s |
 | `TestDownloadsOnlyServeKnownFiles` | ✅ pass | 0.01 s |
-| `TestDigitsAndClassify` | ✅ pass | 0.02 s |
+| `TestDigitsAndClassify` | ✅ pass | 0.03 s |
 
 ## `internal/detector`
 
@@ -106,13 +107,13 @@ the trained model: accuracy, cross-architecture determinism, single-image classi
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestGoldenPredictions` | ✅ pass | 0.07 s |
-| `TestModelAccuracyOnHeldOutImages` | ✅ pass | 2.49 s |
-| `TestEmulatedSpeedDoesNotChangeResults` | ✅ pass | 0.73 s |
+| `TestGoldenPredictions` | ✅ pass | 0.09 s |
+| `TestModelAccuracyOnHeldOutImages` | ✅ pass | 2.58 s |
+| `TestEmulatedSpeedDoesNotChangeResults` | ✅ pass | 0.79 s |
 | `TestSubrangesMatchWholeRange` | ✅ pass | 0.08 s |
 | `TestItemsWalkThroughTheImages` | ✅ pass | 0.00 s |
 | `TestExtraWorkScalesWithFactor` | ✅ pass | 0.03 s |
-| `TestClassifyMatchesRunAndScores` | ✅ pass | 1.06 s |
+| `TestClassifyMatchesRunAndScores` | ✅ pass | 1.14 s |
 
 ## `internal/launcher`
 
@@ -163,17 +164,17 @@ proportional split into ranges
 
 ## `internal/showcase`
 
-scripted scenarios, their measurements, worker ranking
+scripted scenarios, their measurements, worker ranking, stealing per phase
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestEveryScenarioCompletesWithItsMetrics` | ✅ pass | 0.31 s |
+| `TestEveryScenarioCompletesWithItsMetrics` | ✅ pass | 0.33 s |
 | `TestScenarioTargetsByDeclaredSpeed` | ✅ pass | 0.01 s |
-| `TestCompareRestoresModeWithReset` | ✅ pass | 0.20 s |
+| `TestCompareRestoresModeWithReset` | ✅ pass | 0.21 s |
 | `TestStartErrors` | ✅ pass | 0.00 s |
 | `TestStopCleansUp` | ✅ pass | 0.00 s |
 | `TestRankingPrefersMeasuredThroughput` | ✅ pass | 0.00 s |
-| `TestStealingIsIsolatedPerScenario` | ✅ pass | 0.25 s |
+| `TestStealingIsIsolatedPerScenario` | ✅ pass | 0.27 s |
 
 ## `internal/worker`
 
@@ -181,9 +182,9 @@ crash-restart delay; slow, fast and heal controls
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestStealBeforeTheRangeStarts` | ✅ pass | 0.31 s |
-| `TestStealWhileRunningRepliesBeforeTheResult` | ✅ pass | 3.72 s |
-| `TestNoStealAfterTheRangeOrWhileFrozen` | ✅ pass | 0.64 s |
+| `TestStealBeforeTheRangeStarts` | ✅ pass | 0.34 s |
+| `TestStealWhileRunningRepliesBeforeTheResult` | ✅ pass | 4.10 s |
+| `TestNoStealAfterTheRangeOrWhileFrozen` | ✅ pass | 0.65 s |
 | `TestStealSplitsByLivePace` | ✅ pass | 0.00 s |
 | `TestCrashRestartDelay` | ✅ pass | 0.30 s |
 | `TestNoDelayConfiguredMeansNoMarker` | ✅ pass | 0.00 s |
@@ -191,28 +192,40 @@ crash-restart delay; slow, fast and heal controls
 
 ## `internal/coordinator`
 
-integration: real gRPC cluster — jobs, crashes, hangs, adaptivity, standby, fresh runs, command log, classify on every worker, measured speeds, secrets
+integration: real gRPC cluster — jobs, crashes, hangs, adaptivity, standby, fresh runs, command log, classify on every worker, measured speeds, work stealing, secrets
 
 | Test case | Result | Time |
 |---|---|---|
-| `TestClusterBasic` | ✅ pass | 5.14 s |
-| `TestSubmitWithoutWorkersIsUnavailable` | ✅ pass | 0.47 s |
-| `TestJobResultMatchesLocalComputation` | ✅ pass | 0.57 s |
-| `TestGracefulLeaveAndRejoin` | ✅ pass | 0.50 s |
+| `TestClusterBasic` | ✅ pass | 5.42 s |
+| `TestSubmitWithoutWorkersIsUnavailable` | ✅ pass | 0.46 s |
+| `TestJobResultMatchesLocalComputation` | ✅ pass | 0.55 s |
+| `TestGracefulLeaveAndRejoin` | ✅ pass | 0.57 s |
 | `TestJoinTokenEnforced` | ✅ pass | 0.47 s |
-| `TestControlRequiresAdminTokenAndKnownWorker` | ✅ pass | 0.47 s |
-| `TestCrashMidJobIsReassigned` | ✅ pass | 1.14 s |
-| `TestHangIsDetectedByHeartbeatsThenHealed` | ✅ pass | 1.78 s |
+| `TestControlRequiresAdminTokenAndKnownWorker` | ✅ pass | 0.46 s |
+| `TestCrashMidJobIsReassigned` | ✅ pass | 1.13 s |
+| `TestHangIsDetectedByHeartbeatsThenHealed` | ✅ pass | 1.86 s |
 | `TestAdaptiveReshardOnSlowdownAndRecovery` | ✅ pass | 3.05 s |
 | `TestStaticModeNeverReshardsOnDrift` | ✅ pass | 2.46 s |
 | `TestCrashActionReachesWorker` | ✅ pass | 0.48 s |
-| `TestSetAdaptiveAndReset` | ✅ pass | 1.82 s |
-| `TestStandbyAndFreshStart` | ✅ pass | 1.19 s |
+| `TestSetAdaptiveAndReset` | ✅ pass | 1.79 s |
+| `TestStandbyAndFreshStart` | ✅ pass | 1.21 s |
 | `TestIdleStandby` | ✅ pass | 1.28 s |
 | `TestConfigFileHasNoSecrets` | ✅ pass | 0.49 s |
 | `TestJobCutOffByFreshStartIsNotRecorded` | ✅ pass | 0.61 s |
-| `TestControlCommandsAreLogged` | ✅ pass | 0.48 s |
+| `TestControlCommandsAreLogged` | ✅ pass | 0.53 s |
 | `TestClassifyAsksEveryWorker` | ✅ pass | 3.49 s |
-| `TestLastJobDigits` | ✅ pass | 1.96 s |
-| `TestMeasuredSpeedIsReported` | ✅ pass | 2.49 s |
-| `TestWorkStealingAbsorbsASlowdownWithinAJob` | ✅ pass | 12.73 s |
+| `TestLastJobDigits` | ✅ pass | 1.97 s |
+| `TestMeasuredSpeedIsReported` | ✅ pass | 2.48 s |
+| `TestWorkStealingAbsorbsASlowdownWithinAJob` | ✅ pass | 12.63 s |
+| `TestJoinOverTheWeb` | ✅ pass | 1.82 s |
+| `TestNoWebJoinWithoutAJoinCode` | ✅ pass | 0.45 s |
+
+## `internal/webjoin`
+
+a worker's gRPC connection inside a WebSocket
+
+
+| Test case | Result | Time |
+|---|---|---|
+| `TestBytesFlowBothWays` | ✅ pass | 0.01 s |
+| `TestIsURL` | ✅ pass | 0.00 s |
