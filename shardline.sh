@@ -2,7 +2,7 @@
 # Shardline — one-command launcher for macOS and Linux.
 #
 #   curl -fsSL https://raw.githubusercontent.com/HSley13/shardline/main/shardline.sh | sh
-#   ./shardline.sh [local|demo|live|stop] [--docker|--binary] [--offline]
+#   ./shardline.sh [local|demo|live|join|stop] [--docker|--binary] [--offline]
 #
 # Docker mode runs every node in its own container; binary mode (used when
 # Docker is not available) downloads one self-contained executable and runs
@@ -258,6 +258,36 @@ run_live() {
 }
 
 
+# run_join lends this computer to the live cluster: a worker that reaches the
+# coordinator through the dashboard's address (a WebSocket over HTTPS), with
+# the join code from the cluster's owner, and measures its own speed. It
+# always runs as a local process, so it needs no Docker.
+run_join() {
+  [ -n "$LIVE_URL" ] || die "no live cluster URL configured (set SHARDLINE_LIVE_URL)"
+  ensure_binary
+  code="${SHARDLINE_JOIN_CODE:-}"
+  if [ -z "$code" ]; then
+    printf '  Join code (from the cluster owner): '
+    read -r code </dev/tty || code=""
+  fi
+  [ -n "$code" ] || die "a join code is needed to join the live cluster"
+  id=$(od -An -tx1 -N2 /dev/urandom | tr -d ' \n')
+  name="${SHARDLINE_WORKER_NAME:-guest-$id}"
+  info "Joining $LIVE_URL as \"$name\": the first 2 s measure this computer's speed."
+  info "It appears on the dashboard as a real machine. Press Ctrl-C to leave."
+  open_url "$LIVE_URL" || true
+  # A Crash from the dashboard makes the worker exit with status 3; like the
+  # cluster's own workers, it comes back 15 s later.
+  while :; do
+    rc=0
+    JOIN_TOKEN="$code" "$BIN" worker --coordinator "$LIVE_URL" --name "$name" --speed auto \
+      --host "$name ($OS $ARCH)" --crash-restart-delay 15s || rc=$?
+    [ "$rc" -eq 3 ] || break
+    info "$name was crashed from the dashboard; it rejoins in 15 s"
+  done
+  [ "$rc" -eq 0 ] || [ "$rc" -eq 130 ] || die "the worker stopped (is the join code right?)"
+}
+
 run_stop() {
   stop_binary
   if have docker && docker info >/dev/null 2>&1; then stop_docker || true; fi
@@ -271,11 +301,12 @@ menu() {
   say "  2) Demo          — like 1, then play the scenario: slowdown → crash → rejoin → hang → recovery"
   say "  3) Live cluster  — open the dashboard of the cluster running on a Raspberry Pi 5"
   say "  4) Stop          — stop everything this script started"
+  say "  5) Join          — lend this computer to the live cluster as a worker (needs a join code)"
   say ""
-  printf '  Choose [1-4]: '
+  printf '  Choose [1-5]: '
   read -r choice </dev/tty || choice=""
   case "$choice" in
-    1) CMD="local" ;; 2) CMD="demo" ;; 3) CMD="live" ;; 4) CMD="stop" ;;
+    1) CMD="local" ;; 2) CMD="demo" ;; 3) CMD="live" ;; 4) CMD="stop" ;; 5) CMD="join" ;;
     *) die "no choice made" ;;
   esac
 }
@@ -283,7 +314,7 @@ menu() {
 CMD=""
 for arg in "$@"; do
   case "$arg" in
-    local|demo|live|stop) CMD=$arg ;;
+    local|demo|live|join|stop) CMD=$arg ;;
     --docker) MODE=docker ;;
     --binary) MODE=binary ;;
     --offline) OFFLINE=1 ;;
@@ -300,5 +331,6 @@ case "$CMD" in
   local) run_local ;;
   demo) run_demo ;;
   live) run_live ;;
+  join) run_join ;;
   stop) run_stop ;;
 esac
