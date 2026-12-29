@@ -476,7 +476,7 @@ const I18N = {
     run: "Run", stop: "Stop", running: "Running: {name}",
     about_min: "about {n} min", about_s: "about {n} s", started: "Scenario started", reset_done: "Cluster reset", mode_set: "Mode changed",
     results: "Results: {name}", results_at: "Finished at {time}", results_stopped: "Stopped before the end; partial results.",
-    results_failed: "Ended early: {err}", cmp_static: "Static", cmp_adaptive: "Adaptive", cmp_ideal: "Ideal", cmp_note: "Median job latency while one worker is 3× slower (shorter is better)",
+    results_failed: "Ended early: {err}", cmp_static: "Static", cmp_adaptive: "Adaptive", cmp_stealing: "Adaptive + stealing", cmp_ideal: "Ideal", cmp_note: "Median job latency while one worker is 3× slower (shorter is better)",
     workers: "Workers", alive: "Alive", suspected: "Suspected", dead: "Dead",
     worker_meta: "declared speed {speed} · {cores} cores", unknown_host: "unknown host",
     worker_meta_measured: "real machine · measured speed {speed} · {cores} cores", fast_real: "A real machine already runs at its own full speed",
@@ -528,7 +528,7 @@ const I18N = {
     sc_adapt: "Slowdown and adaptation", sc_adapt_d: "One worker becomes 3× slower: the cluster notices, re-balances, and gives the work back once it recovers.",
     sc_crash: "Crash and recovery", sc_crash_d: "A worker process dies mid-job; its work moves to the others and no job is lost.",
     sc_hang: "Hang detection", sc_hang_d: "A worker freezes with its connection still open; only missing heartbeats reveal it.",
-    sc_compare: "Static vs adaptive", sc_compare_d: "The same 3× slowdown twice — with a fixed plan, then adaptive — and the job latency of each.",
+    sc_compare: "Static vs adaptive vs stealing", sc_compare_d: "The same 3× slowdown three times — a fixed plan, then adaptive re-balancing, then re-balancing plus work stealing — and the job latency of each.",
     st_intro: "Measuring the cluster at steady state…",
     st_slow: "{worker} is now 3× slower. Waiting for the coordinator to notice (two drift checks)…",
     st_resharded: "Re-balanced: {worker}'s share now matches its real speed.",
@@ -543,6 +543,8 @@ const I18N = {
     st_static_slow: "Static plan: {worker} is 3× slower but keeps its share. Measuring latency…",
     st_adaptive: "Phase 2 — adaptive plan, same cluster. Measuring the baseline…",
     st_adaptive_slow: "Adaptive plan: {worker} is 3× slower and the coordinator re-balances. Measuring latency…",
+    st_stealing: "Phase 3 — adaptive plan with work stealing. Measuring the baseline…",
+    st_stealing_slow: "Adaptive + stealing: {worker} is 3× slower; idle workers take over the tail of its ranges within each job. Measuring latency…",
     st_done: "Done. The results are below.",
     m_lat_baseline: "Job latency, normal", m_lat_slowed: "Job latency, slowed, before re-balance", m_lat_after_reshard: "Job latency, slowed, after re-balance",
     m_lat_healed: "Job latency after recovery", m_time_to_reshard: "Time until re-balance", m_time_to_restore_share: "Time until share restored",
@@ -550,6 +552,7 @@ const I18N = {
     m_time_to_dead: "Declared dead after", m_time_to_rejoin: "Rejoined after", m_reassigned_chunks: "Ranges reassigned from {worker}",
     m_detect_hang: "Hang detected after", m_time_to_recover: "Recovered after heal", m_failed_jobs: "Failed jobs",
     m_lat_static: "Latency while slowed — static", m_lat_adaptive: "Latency while slowed — adaptive", m_improvement: "Latency reduction with adaptive", m_lat_ideal: "Best possible latency",
+    m_lat_stealing: "Latency while slowed — adaptive + stealing", m_improvement_stealing: "Latency reduction with adaptive + stealing",
   },
   zh: {
     subtitle: "自適應分散式 AI 推論排程器",
@@ -584,7 +587,7 @@ const I18N = {
     run: "執行", stop: "停止", running: "執行中：{name}",
     about_min: "約 {n} 分鐘", about_s: "約 {n} 秒", started: "情境已開始", reset_done: "叢集已重設", mode_set: "模式已切換",
     results: "結果：{name}", results_at: "完成於 {time}", results_stopped: "在結束前停止，以下為部分結果。",
-    results_failed: "提前結束：{err}", cmp_static: "靜態", cmp_adaptive: "自適應", cmp_ideal: "理論最佳", cmp_note: "某個節點慢 3 倍時的工作延遲中位數（越短越好）",
+    results_failed: "提前結束：{err}", cmp_static: "靜態", cmp_adaptive: "自適應", cmp_stealing: "自適應 + 竊取", cmp_ideal: "理論最佳", cmp_note: "某個節點慢 3 倍時的工作延遲中位數（越短越好）",
     workers: "工作節點", alive: "存活", suspected: "疑似故障", dead: "已失效",
     worker_meta: "宣告速度 {speed} · {cores} 核心", unknown_host: "未知主機",
     worker_meta_measured: "真實機器 · 實測速度 {speed} · {cores} 核心", fast_real: "真實機器本來就以自身最高速度運作",
@@ -636,7 +639,7 @@ const I18N = {
     sc_adapt: "減速與自適應", sc_adapt_d: "讓一個節點慢 3 倍：叢集察覺後重新分配，並在它復原後把工作還給它。",
     sc_crash: "當機與復原", sc_crash_d: "工作節點在處理途中當機；它的工作轉交其他節點，沒有任何工作遺失。",
     sc_hang: "停滯偵測", sc_hang_d: "工作節點停止回應但連線仍在；只能從遺漏的心跳發現它。",
-    sc_compare: "靜態 vs 自適應", sc_compare_d: "同樣的 3 倍減速執行兩次 — 先用固定分配、再用自適應 — 比較各自的工作延遲。",
+    sc_compare: "靜態 vs 自適應 vs 竊取", sc_compare_d: "同樣的 3 倍減速執行三次 — 固定分配、自適應重新分配、再加上工作竊取 — 比較各自的工作延遲。",
     st_intro: "正在量測叢集的穩定狀態…",
     st_slow: "{worker} 現在慢了 3 倍，等待協調器察覺（需連續兩次偏移檢查）…",
     st_resharded: "已重新分配：{worker} 的占比已符合它的實際速度。",
@@ -651,6 +654,8 @@ const I18N = {
     st_static_slow: "靜態分配：{worker} 慢了 3 倍但占比不變。量測延遲中…",
     st_adaptive: "第二階段 — 自適應分配，同一個叢集。量測基準中…",
     st_adaptive_slow: "自適應分配：{worker} 慢了 3 倍，協調器重新分配。量測延遲中…",
+    st_stealing: "第三階段 — 自適應分配加上工作竊取。量測基準中…",
+    st_stealing_slow: "自適應 + 竊取：{worker} 慢了 3 倍；在每個工作中，閒置的節點會接手它範圍的尾段。量測延遲中…",
     st_done: "完成，結果如下。",
     m_lat_baseline: "工作延遲（正常）", m_lat_slowed: "工作延遲（減速、重新分配前）", m_lat_after_reshard: "工作延遲（減速、重新分配後）",
     m_lat_healed: "工作延遲（復原後）", m_time_to_reshard: "到重新分配的時間", m_time_to_restore_share: "占比恢復所需時間",
@@ -658,6 +663,7 @@ const I18N = {
     m_time_to_dead: "判定失效所需時間", m_time_to_rejoin: "重新加入所需時間", m_reassigned_chunks: "從 {worker} 重新指派的區段",
     m_detect_hang: "偵測到停滯所需時間", m_time_to_recover: "解除凍結後恢復所需時間", m_failed_jobs: "失敗的工作",
     m_lat_static: "減速期間延遲 — 靜態", m_lat_adaptive: "減速期間延遲 — 自適應", m_improvement: "自適應帶來的延遲降低", m_lat_ideal: "理論最佳延遲",
+    m_lat_stealing: "減速期間延遲 — 自適應 + 竊取", m_improvement_stealing: "自適應 + 竊取帶來的延遲降低",
   },
 };
 let lang = "en";
@@ -1461,6 +1467,7 @@ function renderShowcase(s) {
   const cmp = $("compare");
   if (byKey.lat_static && byKey.lat_adaptive) {
     const rows = [["cmp_static", byKey.lat_static], ["cmp_adaptive", byKey.lat_adaptive]];
+    if (byKey.lat_stealing) rows.push(["cmp_stealing", byKey.lat_stealing]);
     if (byKey.lat_ideal) rows.push(["cmp_ideal", byKey.lat_ideal]);
     const max = Math.max(...rows.map((r) => r[1].value));
     cmp.replaceChildren(el("div", { className: "lbl", style: { gridColumn: "1 / -1", color: "var(--muted)" }, textContent: t("cmp_note") }),
