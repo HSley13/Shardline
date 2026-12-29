@@ -70,6 +70,9 @@ type Options struct {
 	Auth *auth.Service
 	// Showcase runs the scripted scenarios; nil hides them.
 	Showcase *showcase.Runner
+	// Join, when set, is served at /join without an account: workers joining
+	// over the web authenticate with the coordinator's join code instead.
+	Join http.Handler
 }
 
 var jsonOpts = protojson.MarshalOptions{EmitUnpopulated: true}
@@ -105,6 +108,9 @@ func Handler(src Source, opts Options) http.Handler {
 	})
 	// Public: the page, account endpoints and a health check.
 	mux.HandleFunc("GET /healthz", h.healthz)
+	if opts.Join != nil {
+		mux.Handle("GET /join", opts.Join)
+	}
 	mux.HandleFunc("GET /api/me", h.me)
 	mux.HandleFunc("POST /api/register", h.register)
 	mux.HandleFunc("POST /api/login", h.login)
