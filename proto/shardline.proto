@@ -33,6 +33,7 @@ message WorkerMessage {
     Hello hello = 1;
     Heartbeat heartbeat = 2;
     ChunkResult result = 3;
+    StealReply steal_reply = 4;
   }
 }
 
@@ -41,7 +42,27 @@ message CoordinatorMessage {
     Welcome welcome = 1;
     Chunk chunk = 2;
     WorkerControl control = 3;
+    Steal steal = 4;
   }
+}
+
+// Steal asks a worker to give up the tail of a range it is computing: it keeps
+// the fraction keep of the items it has not started yet, and answers with a
+// StealReply before the result of the shortened range.
+message Steal {
+  uint64 job_id = 1;
+  uint32 chunk_id = 2;
+  uint32 attempt = 3;
+  double keep = 4;
+}
+
+// StealReply gives the range's new end. new_end equal to the old end means
+// nothing was given up (the range was finished or too little was left).
+message StealReply {
+  uint64 job_id = 1;
+  uint32 chunk_id = 2;
+  uint32 attempt = 3;
+  uint32 new_end = 4;
 }
 
 message Hello {
@@ -162,6 +183,7 @@ message ClusterState {
   uint64 jobs_completed = 3;
   bool adaptive = 4;
   bool standby = 5; // waiting for a Start: workers connected, no jobs run
+  bool work_stealing = 6; // idle workers take over the tail of slow ranges
 }
 
 message ControlRequest {

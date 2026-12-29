@@ -122,7 +122,7 @@ func (x WorkerControl_Action) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkerControl_Action.Descriptor instead.
 func (WorkerControl_Action) EnumDescriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{8, 0}
+	return file_shardline_proto_rawDescGZIP(), []int{10, 0}
 }
 
 type LifecycleRequest_Action int32
@@ -168,7 +168,7 @@ func (x LifecycleRequest_Action) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LifecycleRequest_Action.Descriptor instead.
 func (LifecycleRequest_Action) EnumDescriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{15, 0}
+	return file_shardline_proto_rawDescGZIP(), []int{17, 0}
 }
 
 type Empty struct {
@@ -214,6 +214,7 @@ type WorkerMessage struct {
 	//	*WorkerMessage_Hello
 	//	*WorkerMessage_Heartbeat
 	//	*WorkerMessage_Result
+	//	*WorkerMessage_StealReply
 	Msg           isWorkerMessage_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -283,6 +284,15 @@ func (x *WorkerMessage) GetResult() *ChunkResult {
 	return nil
 }
 
+func (x *WorkerMessage) GetStealReply() *StealReply {
+	if x != nil {
+		if x, ok := x.Msg.(*WorkerMessage_StealReply); ok {
+			return x.StealReply
+		}
+	}
+	return nil
+}
+
 type isWorkerMessage_Msg interface {
 	isWorkerMessage_Msg()
 }
@@ -299,11 +309,17 @@ type WorkerMessage_Result struct {
 	Result *ChunkResult `protobuf:"bytes,3,opt,name=result,proto3,oneof"`
 }
 
+type WorkerMessage_StealReply struct {
+	StealReply *StealReply `protobuf:"bytes,4,opt,name=steal_reply,json=stealReply,proto3,oneof"`
+}
+
 func (*WorkerMessage_Hello) isWorkerMessage_Msg() {}
 
 func (*WorkerMessage_Heartbeat) isWorkerMessage_Msg() {}
 
 func (*WorkerMessage_Result) isWorkerMessage_Msg() {}
+
+func (*WorkerMessage_StealReply) isWorkerMessage_Msg() {}
 
 type CoordinatorMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -312,6 +328,7 @@ type CoordinatorMessage struct {
 	//	*CoordinatorMessage_Welcome
 	//	*CoordinatorMessage_Chunk
 	//	*CoordinatorMessage_Control
+	//	*CoordinatorMessage_Steal
 	Msg           isCoordinatorMessage_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -381,6 +398,15 @@ func (x *CoordinatorMessage) GetControl() *WorkerControl {
 	return nil
 }
 
+func (x *CoordinatorMessage) GetSteal() *Steal {
+	if x != nil {
+		if x, ok := x.Msg.(*CoordinatorMessage_Steal); ok {
+			return x.Steal
+		}
+	}
+	return nil
+}
+
 type isCoordinatorMessage_Msg interface {
 	isCoordinatorMessage_Msg()
 }
@@ -397,11 +423,158 @@ type CoordinatorMessage_Control struct {
 	Control *WorkerControl `protobuf:"bytes,3,opt,name=control,proto3,oneof"`
 }
 
+type CoordinatorMessage_Steal struct {
+	Steal *Steal `protobuf:"bytes,4,opt,name=steal,proto3,oneof"`
+}
+
 func (*CoordinatorMessage_Welcome) isCoordinatorMessage_Msg() {}
 
 func (*CoordinatorMessage_Chunk) isCoordinatorMessage_Msg() {}
 
 func (*CoordinatorMessage_Control) isCoordinatorMessage_Msg() {}
+
+func (*CoordinatorMessage_Steal) isCoordinatorMessage_Msg() {}
+
+// Steal asks a worker to give up the tail of a range it is computing: it keeps
+// the fraction keep of the items it has not started yet, and answers with a
+// StealReply before the result of the shortened range.
+type Steal struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         uint64                 `protobuf:"varint,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	ChunkId       uint32                 `protobuf:"varint,2,opt,name=chunk_id,json=chunkId,proto3" json:"chunk_id,omitempty"`
+	Attempt       uint32                 `protobuf:"varint,3,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Keep          float64                `protobuf:"fixed64,4,opt,name=keep,proto3" json:"keep,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Steal) Reset() {
+	*x = Steal{}
+	mi := &file_shardline_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Steal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Steal) ProtoMessage() {}
+
+func (x *Steal) ProtoReflect() protoreflect.Message {
+	mi := &file_shardline_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Steal.ProtoReflect.Descriptor instead.
+func (*Steal) Descriptor() ([]byte, []int) {
+	return file_shardline_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Steal) GetJobId() uint64 {
+	if x != nil {
+		return x.JobId
+	}
+	return 0
+}
+
+func (x *Steal) GetChunkId() uint32 {
+	if x != nil {
+		return x.ChunkId
+	}
+	return 0
+}
+
+func (x *Steal) GetAttempt() uint32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *Steal) GetKeep() float64 {
+	if x != nil {
+		return x.Keep
+	}
+	return 0
+}
+
+// StealReply gives the range's new end. new_end equal to the old end means
+// nothing was given up (the range was finished or too little was left).
+type StealReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         uint64                 `protobuf:"varint,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	ChunkId       uint32                 `protobuf:"varint,2,opt,name=chunk_id,json=chunkId,proto3" json:"chunk_id,omitempty"`
+	Attempt       uint32                 `protobuf:"varint,3,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	NewEnd        uint32                 `protobuf:"varint,4,opt,name=new_end,json=newEnd,proto3" json:"new_end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StealReply) Reset() {
+	*x = StealReply{}
+	mi := &file_shardline_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StealReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StealReply) ProtoMessage() {}
+
+func (x *StealReply) ProtoReflect() protoreflect.Message {
+	mi := &file_shardline_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StealReply.ProtoReflect.Descriptor instead.
+func (*StealReply) Descriptor() ([]byte, []int) {
+	return file_shardline_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *StealReply) GetJobId() uint64 {
+	if x != nil {
+		return x.JobId
+	}
+	return 0
+}
+
+func (x *StealReply) GetChunkId() uint32 {
+	if x != nil {
+		return x.ChunkId
+	}
+	return 0
+}
+
+func (x *StealReply) GetAttempt() uint32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *StealReply) GetNewEnd() uint32 {
+	if x != nil {
+		return x.NewEnd
+	}
+	return 0
+}
 
 type Hello struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -419,7 +592,7 @@ type Hello struct {
 
 func (x *Hello) Reset() {
 	*x = Hello{}
-	mi := &file_shardline_proto_msgTypes[3]
+	mi := &file_shardline_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -431,7 +604,7 @@ func (x *Hello) String() string {
 func (*Hello) ProtoMessage() {}
 
 func (x *Hello) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[3]
+	mi := &file_shardline_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -444,7 +617,7 @@ func (x *Hello) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hello.ProtoReflect.Descriptor instead.
 func (*Hello) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{3}
+	return file_shardline_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Hello) GetName() string {
@@ -513,7 +686,7 @@ type Welcome struct {
 
 func (x *Welcome) Reset() {
 	*x = Welcome{}
-	mi := &file_shardline_proto_msgTypes[4]
+	mi := &file_shardline_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -525,7 +698,7 @@ func (x *Welcome) String() string {
 func (*Welcome) ProtoMessage() {}
 
 func (x *Welcome) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[4]
+	mi := &file_shardline_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -538,7 +711,7 @@ func (x *Welcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Welcome.ProtoReflect.Descriptor instead.
 func (*Welcome) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{4}
+	return file_shardline_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Welcome) GetWorkerId() uint32 {
@@ -565,7 +738,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_shardline_proto_msgTypes[5]
+	mi := &file_shardline_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -577,7 +750,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[5]
+	mi := &file_shardline_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -590,7 +763,7 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{5}
+	return file_shardline_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Heartbeat) GetSeq() uint64 {
@@ -626,7 +799,7 @@ type Chunk struct {
 
 func (x *Chunk) Reset() {
 	*x = Chunk{}
-	mi := &file_shardline_proto_msgTypes[6]
+	mi := &file_shardline_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -638,7 +811,7 @@ func (x *Chunk) String() string {
 func (*Chunk) ProtoMessage() {}
 
 func (x *Chunk) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[6]
+	mi := &file_shardline_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -651,7 +824,7 @@ func (x *Chunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Chunk.ProtoReflect.Descriptor instead.
 func (*Chunk) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{6}
+	return file_shardline_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Chunk) GetJobId() uint64 {
@@ -733,7 +906,7 @@ type ChunkResult struct {
 
 func (x *ChunkResult) Reset() {
 	*x = ChunkResult{}
-	mi := &file_shardline_proto_msgTypes[7]
+	mi := &file_shardline_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -745,7 +918,7 @@ func (x *ChunkResult) String() string {
 func (*ChunkResult) ProtoMessage() {}
 
 func (x *ChunkResult) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[7]
+	mi := &file_shardline_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -758,7 +931,7 @@ func (x *ChunkResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChunkResult.ProtoReflect.Descriptor instead.
 func (*ChunkResult) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{7}
+	return file_shardline_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ChunkResult) GetJobId() uint64 {
@@ -827,7 +1000,7 @@ type WorkerControl struct {
 
 func (x *WorkerControl) Reset() {
 	*x = WorkerControl{}
-	mi := &file_shardline_proto_msgTypes[8]
+	mi := &file_shardline_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -839,7 +1012,7 @@ func (x *WorkerControl) String() string {
 func (*WorkerControl) ProtoMessage() {}
 
 func (x *WorkerControl) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[8]
+	mi := &file_shardline_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -852,7 +1025,7 @@ func (x *WorkerControl) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerControl.ProtoReflect.Descriptor instead.
 func (*WorkerControl) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{8}
+	return file_shardline_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *WorkerControl) GetAction() WorkerControl_Action {
@@ -880,7 +1053,7 @@ type JobRequest struct {
 
 func (x *JobRequest) Reset() {
 	*x = JobRequest{}
-	mi := &file_shardline_proto_msgTypes[9]
+	mi := &file_shardline_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -892,7 +1065,7 @@ func (x *JobRequest) String() string {
 func (*JobRequest) ProtoMessage() {}
 
 func (x *JobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[9]
+	mi := &file_shardline_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -905,7 +1078,7 @@ func (x *JobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobRequest.ProtoReflect.Descriptor instead.
 func (*JobRequest) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{9}
+	return file_shardline_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *JobRequest) GetJobSeed() uint64 {
@@ -944,7 +1117,7 @@ type ChunkTiming struct {
 
 func (x *ChunkTiming) Reset() {
 	*x = ChunkTiming{}
-	mi := &file_shardline_proto_msgTypes[10]
+	mi := &file_shardline_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -956,7 +1129,7 @@ func (x *ChunkTiming) String() string {
 func (*ChunkTiming) ProtoMessage() {}
 
 func (x *ChunkTiming) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[10]
+	mi := &file_shardline_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -969,7 +1142,7 @@ func (x *ChunkTiming) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChunkTiming.ProtoReflect.Descriptor instead.
 func (*ChunkTiming) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{10}
+	return file_shardline_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ChunkTiming) GetWorkerId() uint32 {
@@ -1036,7 +1209,7 @@ type JobResult struct {
 
 func (x *JobResult) Reset() {
 	*x = JobResult{}
-	mi := &file_shardline_proto_msgTypes[11]
+	mi := &file_shardline_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1048,7 +1221,7 @@ func (x *JobResult) String() string {
 func (*JobResult) ProtoMessage() {}
 
 func (x *JobResult) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[11]
+	mi := &file_shardline_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1061,7 +1234,7 @@ func (x *JobResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobResult.ProtoReflect.Descriptor instead.
 func (*JobResult) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{11}
+	return file_shardline_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *JobResult) GetJobId() uint64 {
@@ -1132,7 +1305,7 @@ type WorkerInfo struct {
 
 func (x *WorkerInfo) Reset() {
 	*x = WorkerInfo{}
-	mi := &file_shardline_proto_msgTypes[12]
+	mi := &file_shardline_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1144,7 +1317,7 @@ func (x *WorkerInfo) String() string {
 func (*WorkerInfo) ProtoMessage() {}
 
 func (x *WorkerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[12]
+	mi := &file_shardline_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1157,7 +1330,7 @@ func (x *WorkerInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerInfo.ProtoReflect.Descriptor instead.
 func (*WorkerInfo) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{12}
+	return file_shardline_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *WorkerInfo) GetWorkerId() uint32 {
@@ -1243,14 +1416,15 @@ type ClusterState struct {
 	Workers       []*WorkerInfo          `protobuf:"bytes,2,rep,name=workers,proto3" json:"workers,omitempty"`
 	JobsCompleted uint64                 `protobuf:"varint,3,opt,name=jobs_completed,json=jobsCompleted,proto3" json:"jobs_completed,omitempty"`
 	Adaptive      bool                   `protobuf:"varint,4,opt,name=adaptive,proto3" json:"adaptive,omitempty"`
-	Standby       bool                   `protobuf:"varint,5,opt,name=standby,proto3" json:"standby,omitempty"` // waiting for a Start: workers connected, no jobs run
+	Standby       bool                   `protobuf:"varint,5,opt,name=standby,proto3" json:"standby,omitempty"`                               // waiting for a Start: workers connected, no jobs run
+	WorkStealing  bool                   `protobuf:"varint,6,opt,name=work_stealing,json=workStealing,proto3" json:"work_stealing,omitempty"` // idle workers take over the tail of slow ranges
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClusterState) Reset() {
 	*x = ClusterState{}
-	mi := &file_shardline_proto_msgTypes[13]
+	mi := &file_shardline_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1262,7 +1436,7 @@ func (x *ClusterState) String() string {
 func (*ClusterState) ProtoMessage() {}
 
 func (x *ClusterState) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[13]
+	mi := &file_shardline_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1275,7 +1449,7 @@ func (x *ClusterState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterState.ProtoReflect.Descriptor instead.
 func (*ClusterState) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{13}
+	return file_shardline_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ClusterState) GetPlanEpoch() uint64 {
@@ -1313,6 +1487,13 @@ func (x *ClusterState) GetStandby() bool {
 	return false
 }
 
+func (x *ClusterState) GetWorkStealing() bool {
+	if x != nil {
+		return x.WorkStealing
+	}
+	return false
+}
+
 type ControlRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkerName    string                 `protobuf:"bytes,1,opt,name=worker_name,json=workerName,proto3" json:"worker_name,omitempty"`
@@ -1324,7 +1505,7 @@ type ControlRequest struct {
 
 func (x *ControlRequest) Reset() {
 	*x = ControlRequest{}
-	mi := &file_shardline_proto_msgTypes[14]
+	mi := &file_shardline_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1336,7 +1517,7 @@ func (x *ControlRequest) String() string {
 func (*ControlRequest) ProtoMessage() {}
 
 func (x *ControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[14]
+	mi := &file_shardline_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1349,7 +1530,7 @@ func (x *ControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlRequest.ProtoReflect.Descriptor instead.
 func (*ControlRequest) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{14}
+	return file_shardline_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ControlRequest) GetWorkerName() string {
@@ -1383,7 +1564,7 @@ type LifecycleRequest struct {
 
 func (x *LifecycleRequest) Reset() {
 	*x = LifecycleRequest{}
-	mi := &file_shardline_proto_msgTypes[15]
+	mi := &file_shardline_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1395,7 +1576,7 @@ func (x *LifecycleRequest) String() string {
 func (*LifecycleRequest) ProtoMessage() {}
 
 func (x *LifecycleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shardline_proto_msgTypes[15]
+	mi := &file_shardline_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1408,7 +1589,7 @@ func (x *LifecycleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LifecycleRequest.ProtoReflect.Descriptor instead.
 func (*LifecycleRequest) Descriptor() ([]byte, []int) {
-	return file_shardline_proto_rawDescGZIP(), []int{15}
+	return file_shardline_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *LifecycleRequest) GetAction() LifecycleRequest_Action {
@@ -1430,17 +1611,31 @@ var File_shardline_proto protoreflect.FileDescriptor
 const file_shardline_proto_rawDesc = "" +
 	"\n" +
 	"\x0fshardline.proto\x12\tshardline\"\a\n" +
-	"\x05Empty\"\xa8\x01\n" +
+	"\x05Empty\"\xe2\x01\n" +
 	"\rWorkerMessage\x12(\n" +
 	"\x05hello\x18\x01 \x01(\v2\x10.shardline.HelloH\x00R\x05hello\x124\n" +
 	"\theartbeat\x18\x02 \x01(\v2\x14.shardline.HeartbeatH\x00R\theartbeat\x120\n" +
-	"\x06result\x18\x03 \x01(\v2\x16.shardline.ChunkResultH\x00R\x06resultB\x05\n" +
-	"\x03msg\"\xab\x01\n" +
+	"\x06result\x18\x03 \x01(\v2\x16.shardline.ChunkResultH\x00R\x06result\x128\n" +
+	"\vsteal_reply\x18\x04 \x01(\v2\x15.shardline.StealReplyH\x00R\n" +
+	"stealReplyB\x05\n" +
+	"\x03msg\"\xd5\x01\n" +
 	"\x12CoordinatorMessage\x12.\n" +
 	"\awelcome\x18\x01 \x01(\v2\x12.shardline.WelcomeH\x00R\awelcome\x12(\n" +
 	"\x05chunk\x18\x02 \x01(\v2\x10.shardline.ChunkH\x00R\x05chunk\x124\n" +
-	"\acontrol\x18\x03 \x01(\v2\x18.shardline.WorkerControlH\x00R\acontrolB\x05\n" +
-	"\x03msg\"\xe6\x01\n" +
+	"\acontrol\x18\x03 \x01(\v2\x18.shardline.WorkerControlH\x00R\acontrol\x12(\n" +
+	"\x05steal\x18\x04 \x01(\v2\x10.shardline.StealH\x00R\x05stealB\x05\n" +
+	"\x03msg\"g\n" +
+	"\x05Steal\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\x04R\x05jobId\x12\x19\n" +
+	"\bchunk_id\x18\x02 \x01(\rR\achunkId\x12\x18\n" +
+	"\aattempt\x18\x03 \x01(\rR\aattempt\x12\x12\n" +
+	"\x04keep\x18\x04 \x01(\x01R\x04keep\"q\n" +
+	"\n" +
+	"StealReply\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\x04R\x05jobId\x12\x19\n" +
+	"\bchunk_id\x18\x02 \x01(\rR\achunkId\x12\x18\n" +
+	"\aattempt\x18\x03 \x01(\rR\aattempt\x12\x17\n" +
+	"\anew_end\x18\x04 \x01(\rR\x06newEnd\"\xe6\x01\n" +
 	"\x05Hello\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05cores\x18\x02 \x01(\rR\x05cores\x12\x1e\n" +
@@ -1529,14 +1724,15 @@ const file_shardline_proto_rawDesc = "" +
 	"\x05drift\x18\t \x01(\x01R\x05drift\x12\x14\n" +
 	"\x05cores\x18\n" +
 	" \x01(\rR\x05cores\x12%\n" +
-	"\x0espeed_measured\x18\v \x01(\bR\rspeedMeasured\"\xbb\x01\n" +
+	"\x0espeed_measured\x18\v \x01(\bR\rspeedMeasured\"\xe0\x01\n" +
 	"\fClusterState\x12\x1d\n" +
 	"\n" +
 	"plan_epoch\x18\x01 \x01(\x04R\tplanEpoch\x12/\n" +
 	"\aworkers\x18\x02 \x03(\v2\x15.shardline.WorkerInfoR\aworkers\x12%\n" +
 	"\x0ejobs_completed\x18\x03 \x01(\x04R\rjobsCompleted\x12\x1a\n" +
 	"\badaptive\x18\x04 \x01(\bR\badaptive\x12\x18\n" +
-	"\astandby\x18\x05 \x01(\bR\astandby\"\x86\x01\n" +
+	"\astandby\x18\x05 \x01(\bR\astandby\x12#\n" +
+	"\rwork_stealing\x18\x06 \x01(\bR\fworkStealing\"\x86\x01\n" +
 	"\x0eControlRequest\x12\x1f\n" +
 	"\vworker_name\x18\x01 \x01(\tR\n" +
 	"workerName\x122\n" +
@@ -1574,7 +1770,7 @@ func file_shardline_proto_rawDescGZIP() []byte {
 }
 
 var file_shardline_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_shardline_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_shardline_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_shardline_proto_goTypes = []any{
 	(WorkerState)(0),             // 0: shardline.WorkerState
 	(WorkerControl_Action)(0),    // 1: shardline.WorkerControl.Action
@@ -1582,48 +1778,52 @@ var file_shardline_proto_goTypes = []any{
 	(*Empty)(nil),                // 3: shardline.Empty
 	(*WorkerMessage)(nil),        // 4: shardline.WorkerMessage
 	(*CoordinatorMessage)(nil),   // 5: shardline.CoordinatorMessage
-	(*Hello)(nil),                // 6: shardline.Hello
-	(*Welcome)(nil),              // 7: shardline.Welcome
-	(*Heartbeat)(nil),            // 8: shardline.Heartbeat
-	(*Chunk)(nil),                // 9: shardline.Chunk
-	(*ChunkResult)(nil),          // 10: shardline.ChunkResult
-	(*WorkerControl)(nil),        // 11: shardline.WorkerControl
-	(*JobRequest)(nil),           // 12: shardline.JobRequest
-	(*ChunkTiming)(nil),          // 13: shardline.ChunkTiming
-	(*JobResult)(nil),            // 14: shardline.JobResult
-	(*WorkerInfo)(nil),           // 15: shardline.WorkerInfo
-	(*ClusterState)(nil),         // 16: shardline.ClusterState
-	(*ControlRequest)(nil),       // 17: shardline.ControlRequest
-	(*LifecycleRequest)(nil),     // 18: shardline.LifecycleRequest
+	(*Steal)(nil),                // 6: shardline.Steal
+	(*StealReply)(nil),           // 7: shardline.StealReply
+	(*Hello)(nil),                // 8: shardline.Hello
+	(*Welcome)(nil),              // 9: shardline.Welcome
+	(*Heartbeat)(nil),            // 10: shardline.Heartbeat
+	(*Chunk)(nil),                // 11: shardline.Chunk
+	(*ChunkResult)(nil),          // 12: shardline.ChunkResult
+	(*WorkerControl)(nil),        // 13: shardline.WorkerControl
+	(*JobRequest)(nil),           // 14: shardline.JobRequest
+	(*ChunkTiming)(nil),          // 15: shardline.ChunkTiming
+	(*JobResult)(nil),            // 16: shardline.JobResult
+	(*WorkerInfo)(nil),           // 17: shardline.WorkerInfo
+	(*ClusterState)(nil),         // 18: shardline.ClusterState
+	(*ControlRequest)(nil),       // 19: shardline.ControlRequest
+	(*LifecycleRequest)(nil),     // 20: shardline.LifecycleRequest
 }
 var file_shardline_proto_depIdxs = []int32{
-	6,  // 0: shardline.WorkerMessage.hello:type_name -> shardline.Hello
-	8,  // 1: shardline.WorkerMessage.heartbeat:type_name -> shardline.Heartbeat
-	10, // 2: shardline.WorkerMessage.result:type_name -> shardline.ChunkResult
-	7,  // 3: shardline.CoordinatorMessage.welcome:type_name -> shardline.Welcome
-	9,  // 4: shardline.CoordinatorMessage.chunk:type_name -> shardline.Chunk
-	11, // 5: shardline.CoordinatorMessage.control:type_name -> shardline.WorkerControl
-	1,  // 6: shardline.WorkerControl.action:type_name -> shardline.WorkerControl.Action
-	13, // 7: shardline.JobResult.timings:type_name -> shardline.ChunkTiming
-	0,  // 8: shardline.WorkerInfo.state:type_name -> shardline.WorkerState
-	15, // 9: shardline.ClusterState.workers:type_name -> shardline.WorkerInfo
-	11, // 10: shardline.ControlRequest.control:type_name -> shardline.WorkerControl
-	2,  // 11: shardline.LifecycleRequest.action:type_name -> shardline.LifecycleRequest.Action
-	4,  // 12: shardline.Coordinator.Connect:input_type -> shardline.WorkerMessage
-	12, // 13: shardline.Coordinator.SubmitJob:input_type -> shardline.JobRequest
-	3,  // 14: shardline.Coordinator.GetState:input_type -> shardline.Empty
-	17, // 15: shardline.Coordinator.Control:input_type -> shardline.ControlRequest
-	18, // 16: shardline.Coordinator.Lifecycle:input_type -> shardline.LifecycleRequest
-	5,  // 17: shardline.Coordinator.Connect:output_type -> shardline.CoordinatorMessage
-	14, // 18: shardline.Coordinator.SubmitJob:output_type -> shardline.JobResult
-	16, // 19: shardline.Coordinator.GetState:output_type -> shardline.ClusterState
-	3,  // 20: shardline.Coordinator.Control:output_type -> shardline.Empty
-	3,  // 21: shardline.Coordinator.Lifecycle:output_type -> shardline.Empty
-	17, // [17:22] is the sub-list for method output_type
-	12, // [12:17] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	8,  // 0: shardline.WorkerMessage.hello:type_name -> shardline.Hello
+	10, // 1: shardline.WorkerMessage.heartbeat:type_name -> shardline.Heartbeat
+	12, // 2: shardline.WorkerMessage.result:type_name -> shardline.ChunkResult
+	7,  // 3: shardline.WorkerMessage.steal_reply:type_name -> shardline.StealReply
+	9,  // 4: shardline.CoordinatorMessage.welcome:type_name -> shardline.Welcome
+	11, // 5: shardline.CoordinatorMessage.chunk:type_name -> shardline.Chunk
+	13, // 6: shardline.CoordinatorMessage.control:type_name -> shardline.WorkerControl
+	6,  // 7: shardline.CoordinatorMessage.steal:type_name -> shardline.Steal
+	1,  // 8: shardline.WorkerControl.action:type_name -> shardline.WorkerControl.Action
+	15, // 9: shardline.JobResult.timings:type_name -> shardline.ChunkTiming
+	0,  // 10: shardline.WorkerInfo.state:type_name -> shardline.WorkerState
+	17, // 11: shardline.ClusterState.workers:type_name -> shardline.WorkerInfo
+	13, // 12: shardline.ControlRequest.control:type_name -> shardline.WorkerControl
+	2,  // 13: shardline.LifecycleRequest.action:type_name -> shardline.LifecycleRequest.Action
+	4,  // 14: shardline.Coordinator.Connect:input_type -> shardline.WorkerMessage
+	14, // 15: shardline.Coordinator.SubmitJob:input_type -> shardline.JobRequest
+	3,  // 16: shardline.Coordinator.GetState:input_type -> shardline.Empty
+	19, // 17: shardline.Coordinator.Control:input_type -> shardline.ControlRequest
+	20, // 18: shardline.Coordinator.Lifecycle:input_type -> shardline.LifecycleRequest
+	5,  // 19: shardline.Coordinator.Connect:output_type -> shardline.CoordinatorMessage
+	16, // 20: shardline.Coordinator.SubmitJob:output_type -> shardline.JobResult
+	18, // 21: shardline.Coordinator.GetState:output_type -> shardline.ClusterState
+	3,  // 22: shardline.Coordinator.Control:output_type -> shardline.Empty
+	3,  // 23: shardline.Coordinator.Lifecycle:output_type -> shardline.Empty
+	19, // [19:24] is the sub-list for method output_type
+	14, // [14:19] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_shardline_proto_init() }
@@ -1635,11 +1835,13 @@ func file_shardline_proto_init() {
 		(*WorkerMessage_Hello)(nil),
 		(*WorkerMessage_Heartbeat)(nil),
 		(*WorkerMessage_Result)(nil),
+		(*WorkerMessage_StealReply)(nil),
 	}
 	file_shardline_proto_msgTypes[2].OneofWrappers = []any{
 		(*CoordinatorMessage_Welcome)(nil),
 		(*CoordinatorMessage_Chunk)(nil),
 		(*CoordinatorMessage_Control)(nil),
+		(*CoordinatorMessage_Steal)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1647,7 +1849,7 @@ func file_shardline_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shardline_proto_rawDesc), len(file_shardline_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   16,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
