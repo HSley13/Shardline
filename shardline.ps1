@@ -1,7 +1,7 @@
 # Shardline - one-command launcher for Windows.
 #
 #   irm https://raw.githubusercontent.com/HSley13/shardline/main/shardline.ps1 | iex
-#   .\shardline.ps1 [local|demo|live|stop] [-Docker|-Binary] [-Offline]
+#   .\shardline.ps1 [local|demo|live|join|stop] [-Docker|-Binary] [-Offline]
 #
 # Docker mode runs every node in its own container; binary mode (used when
 # Docker is not available) downloads one self-contained executable and runs
@@ -58,7 +58,7 @@ function Quiet {
 $Cmd = ''; $Mode = ''; $Offline = $false
 foreach ($a in $args) {
     switch -Regex ($a) {
-        '^(local|demo|live|stop)$' { $Cmd = $a }
+        '^(local|demo|live|join|stop)$' { $Cmd = $a }
         '^-{1,2}docker$'  { $Mode = 'docker' }
         '^-{1,2}binary$'  { $Mode = 'binary' }
         '^-{1,2}offline$' { $Offline = $true }
@@ -303,6 +303,33 @@ function Start-Live {
 }
 
 
+# Join-Live lends this computer to the live cluster: a worker that reaches the
+# coordinator through the dashboard's address (a WebSocket over HTTPS), with
+# the join code from the cluster's owner, and measures its own speed. It
+# always runs as a local process, so it needs no Docker.
+function Join-Live {
+    if (-not $LiveUrl) { Fail 'no live cluster URL configured (set SHARDLINE_LIVE_URL)' }
+    Get-Binary
+    $code = $env:SHARDLINE_JOIN_CODE
+    if (-not $code) { $code = Read-Host '  Join code (from the cluster owner)' }
+    if (-not $code) { Fail 'a join code is needed to join the live cluster' }
+    $name = $env:SHARDLINE_WORKER_NAME
+    if (-not $name) { $name = 'guest-{0:x4}' -f (Get-Random -Maximum 65536) }
+    Info "Joining $LiveUrl as `"$name`": the first 2 s measure this computer's speed."
+    Info 'It appears on the dashboard as a real machine. Press Ctrl-C to leave.'
+    Open-Url $LiveUrl
+    $env:JOIN_TOKEN = $code
+    # A Crash from the dashboard makes the worker exit with status 3; like the
+    # cluster's own workers, it comes back 15 s later.
+    do {
+        & $script:Bin worker --coordinator $LiveUrl --name $name --speed auto --host "$name (windows $Arch)" --crash-restart-delay 15s
+        $rc = $LASTEXITCODE
+        if ($rc -eq 3) { Info "$name was crashed from the dashboard; it rejoins in 15 s" }
+    } while ($rc -eq 3)
+    Remove-Item Env:JOIN_TOKEN -ErrorAction SilentlyContinue
+    if ($rc -ne 0) { Fail 'the worker stopped (is the join code right?)' }
+}
+
 function Stop-All {
     Stop-BinaryCluster
     if ((Have 'docker') -and (Quiet docker info) -eq 0) { Stop-DockerCluster }
@@ -316,9 +343,10 @@ if (-not $Cmd) {
     Write-Host '  2) Demo          - like 1, then play the scenario: slowdown, crash, rejoin, hang, recovery'
     Write-Host '  3) Live cluster  - open the dashboard of the cluster running on a Raspberry Pi 5'
     Write-Host '  4) Stop          - stop everything this script started'
+    Write-Host '  5) Join          - lend this computer to the live cluster as a worker (needs a join code)'
     Write-Host ''
-    switch (Read-Host '  Choose [1-4]') {
-        '1' { $Cmd = 'local' } '2' { $Cmd = 'demo' } '3' { $Cmd = 'live' } '4' { $Cmd = 'stop' }
+    switch (Read-Host '  Choose [1-5]') {
+        '1' { $Cmd = 'local' } '2' { $Cmd = 'demo' } '3' { $Cmd = 'live' } '4' { $Cmd = 'stop' } '5' { $Cmd = 'join' }
         default { Fail 'no choice made' }
     }
 }
@@ -327,6 +355,7 @@ switch ($Cmd) {
     'local' { Start-Local }
     'demo'  { Start-Demo }
     'live'  { Start-Live }
+    'join'  { Join-Live }
     'stop'  { Stop-All }
 }
 # Leave a clean exit code: a native command above may have set a failing one.
