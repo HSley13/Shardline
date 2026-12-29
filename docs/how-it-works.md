@@ -22,6 +22,24 @@ Run with `--adaptive=false` to get a static scheduler on the same code, for comp
 
 A worker can join at any time, with no restart and no configuration on the coordinator. It dials out, says hello with its name and speed, and the coordinator re-plans at once, estimating the newcomer's throughput from its declared speed until real measurements arrive; the drift loop then corrects the estimate. A worker started with `--speed auto` measures its own speed with a two-second benchmark, and the dashboard marks it *real machine*. Because the scheduler ranks and splits by measured throughput, a real laptop and the emulated Pi workers are compared in the same unit (images per second), whatever their declared scores. `deploy/deploy.sh <host> join` does this from your own computer, through an SSH tunnel to the host (see the [user guide](guide.md#a-permanent-cluster-on-a-server-or-raspberry-pi)).
 
-A new plan, whether from a join, a failure or drift, applies from the next job; work already running moves only when its worker fails. Letting an idle worker take over the rest of a slow worker's range inside a job (work stealing) is the planned next step.
+A new plan, whether from a join, a failure or drift, applies from the next job. Inside a job, work stealing (below) moves work between running workers.
+
+## Work stealing inside a job
+
+Re-balancing fixes the plan for the *next* job; meanwhile, the current job would still wait for a worker that has just slowed down. With work stealing, a worker that finishes its range early takes over the unstarted tail of a slower worker's range, in the same job:
+
+1. When a worker delivers its last range of a job, the coordinator picks the range expected to finish last and sends its worker a `Steal` request, with the idle worker's measured rate.
+2. The victim knows exactly how far it has got and how fast it is going *right now* on this range. It keeps the share of its unstarted items that it can finish in the time the thief needs for the rest, cuts its range there, and answers with the new end. It refuses if fewer than 8 items would move.
+3. The coordinator shortens the victim's pending range and sends the tail to the idle worker as a new range.
+
+Design choices, and the problems they avoid:
+
+- **The victim, not the coordinator, decides where to cut.** The coordinator only knows a worker's rate from past results, which is exactly wrong for a worker that has just slowed down. The victim measures its live pace on the current range.
+- **The reply always arrives before the shortened result.** The worker computes in blocks of 4 items. Cutting the range and sending the result both happen under the range's lock and go out on the one ordered stream, so the coordinator never sees a result for a range it has not yet shortened.
+- **Nothing is computed twice, and nothing is lost.** The two ranges are disjoint; if the thief dies, its tail is an ordinary range and is reassigned like any other; a frozen victim answers nothing and the request expires after 1 s.
+- **Several idle workers share the work.** A worker that finds a request already in flight waits and tries again as soon as it is answered, so it can take over part of another thief's tail.
+- **The event log stays readable.** Each job's steals are summarized in one `STEAL` event ("job 12: 240 images taken over from medium").
+
+It is on by default (`--work-stealing`, `WORK_STEALING`) and can be switched off from the dashboard. The approach combines range splitting from work-stealing runtimes (Cilk, Intel TBB) with progress-rate estimates from speculative execution in MapReduce (LATE), but splits instead of duplicating work.
 
 For the full design, the evaluation and the measured results, see the project report; the measured data is in [`results/final/`](../results/final/), and the test cases in [`test-results.md`](test-results.md).
