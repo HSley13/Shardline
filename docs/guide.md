@@ -46,7 +46,7 @@ A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 
 
 - **Workers:** state (alive / suspected / dead), measured throughput, and each worker's measured share of the work next to the share it was assigned.
 - **Throughput over time** per worker, and **job latency** over time. A grey line marks each re-balance and a dashed blue line each command. Hover to read the values, which keep updating while the pointer rests; click to pin the tooltip.
-- **Events:** commands, joins, re-balances, work taken over by idle workers (one summary per job), reassigned work, suspicions, deaths and recoveries, with timestamps.
+- **Events:** commands, joins, re-balances, work taken over by idle workers (summarized at most every 5 s), reassigned work, suspicions, deaths and recoveries, with timestamps.
 - **A live panel** after every command or scenario: the numbers just before compared with now, every reaction in order with its time since the command, and what the cluster is waiting for next (for example, "suspected after 6.5 s; declared dead at 10 s — in 3 s").
 - **The AI at work:** the images of the last job, each framed in the colour of the worker that classified it, with the model's answer (mistakes in red); and a pad where you **draw a digit**. Your drawing is sent to every worker, each classifies it with its own copy of the model, and the page shows every answer, how long each machine took, and the model's confidence.
 - **Fault buttons** on every worker:

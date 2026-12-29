@@ -38,7 +38,7 @@ Design choices, and the problems they avoid:
 - **The reply always arrives before the shortened result.** The worker computes in blocks of 4 items. Cutting the range and sending the result both happen under the range's lock and go out on the one ordered stream, so the coordinator never sees a result for a range it has not yet shortened.
 - **Nothing is computed twice, and nothing is lost.** The two ranges are disjoint; if the thief dies, its tail is an ordinary range and is reassigned like any other; a frozen victim answers nothing and the request expires after 1 s.
 - **Several idle workers share the work.** A worker that finds a request already in flight waits and tries again as soon as it is answered, so it can take over part of another thief's tail.
-- **The event log stays readable.** Each job's steals are summarized in one `STEAL` event ("job 12: 240 images taken over from medium").
+- **The event log stays readable.** Idle workers take a few leftover images in almost every job, so steals are summarized in one `STEAL` event at most every 5 seconds ("12 jobs, 230 images taken over: medium 200, tiny 30"); the first steals after a quiet period are logged at once.
 
 It is on by default (`--work-stealing`, `WORK_STEALING`) and can be switched off from the dashboard. The approach combines range splitting from work-stealing runtimes (Cilk, Intel TBB) with progress-rate estimates from speculative execution in MapReduce (LATE), but splits instead of duplicating work.
 
