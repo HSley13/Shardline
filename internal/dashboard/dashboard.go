@@ -52,6 +52,7 @@ type Source interface {
 	History() []eventlog.Sample
 	ControlWorker(name string, ctl *pb.WorkerControl) error
 	SetAdaptive(on bool)
+	SetStealing(on bool)
 	Reset()
 	ResultsDir() string
 	Start() error          // begin a fresh run
@@ -303,16 +304,27 @@ func (h *handler) scenarioStop(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) mode(w http.ResponseWriter, r *http.Request) {
+	// Either switch may be sent alone.
 	var req struct {
-		Adaptive bool `json:"adaptive"`
+		Adaptive *bool `json:"adaptive"`
+		Stealing *bool `json:"stealing"`
 	}
 	if !h.action(w, r, &req) {
+		return
+	}
+	if req.Adaptive == nil && req.Stealing == nil {
+		http.Error(w, "set adaptive or stealing", http.StatusBadRequest)
 		return
 	}
 	if h.busy(w) {
 		return
 	}
-	h.src.SetAdaptive(req.Adaptive)
+	if req.Adaptive != nil {
+		h.src.SetAdaptive(*req.Adaptive)
+	}
+	if req.Stealing != nil {
+		h.src.SetStealing(*req.Stealing)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

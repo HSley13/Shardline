@@ -23,13 +23,14 @@ import (
 )
 
 type fakeSource struct {
-	sent      []string
-	adaptive  bool
-	resets    int
-	dir       string
-	lifecycle []string
-	touches   int
-	images    [][]byte
+	sent                  []string
+	adaptive              bool
+	resets                int
+	dir                   string
+	lifecycle             []string
+	touches               int
+	images                [][]byte
+	stealing, stealingSet bool
 }
 
 func (f *fakeSource) State() *pb.ClusterState {
@@ -50,6 +51,7 @@ func (f *fakeSource) ControlWorker(name string, ctl *pb.WorkerControl) error {
 	return nil
 }
 func (f *fakeSource) SetAdaptive(on bool) { f.adaptive = on }
+func (f *fakeSource) SetStealing(on bool) { f.stealing = on; f.stealingSet = true }
 func (f *fakeSource) Reset()              { f.resets++ }
 func (f *fakeSource) ResultsDir() string  { return f.dir }
 func (f *fakeSource) Start() error        { f.lifecycle = append(f.lifecycle, "start"); return nil }
@@ -283,6 +285,12 @@ func TestControl(t *testing.T) {
 func TestModeResetLifecycle(t *testing.T) {
 	e := newEnv(t, "")
 	c := e.signedIn()
+	if code, _ := e.post(c, "/api/mode", `{"stealing":false}`); code != http.StatusNoContent || !e.src.stealingSet || e.src.stealing {
+		t.Fatalf("stealing off: %d %+v", code, e.src)
+	}
+	if code, _ := e.post(c, "/api/mode", `{}`); code != http.StatusBadRequest {
+		t.Fatalf("empty mode request: %d, want 400", code)
+	}
 	if code, _ := e.post(c, "/api/mode", `{"adaptive":true}`); code != http.StatusNoContent || !e.src.adaptive {
 		t.Fatalf("mode: %d", code)
 	}
