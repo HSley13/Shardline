@@ -10,14 +10,17 @@ import (
 )
 
 type Coordinator struct {
-	ListenAddr     string
-	DashboardAddr  string
-	JoinToken      string
-	AdminToken     string
-	Heartbeat      time.Duration
-	SuspectAfter   int // missed heartbeats before SUSPECTED
-	DeadAfter      int // missed heartbeats before DEAD
-	Adaptive       bool
+	ListenAddr    string
+	DashboardAddr string
+	JoinToken     string
+	AdminToken    string
+	Heartbeat     time.Duration
+	SuspectAfter  int // missed heartbeats before SUSPECTED
+	DeadAfter     int // missed heartbeats before DEAD
+	Adaptive      bool
+	// WorkStealing lets a worker that finishes its range early take over the
+	// unstarted tail of a slower worker's range in the same job.
+	WorkStealing   bool
 	DriftThreshold float64
 	CheckInterval  time.Duration
 	Hysteresis     int
@@ -73,6 +76,7 @@ func ParseCoordinator(args []string, out io.Writer) (Coordinator, error) {
 	suspect := fs.Int("suspect-after", "SUSPECT_AFTER", 3, "missed heartbeats before SUSPECTED")
 	dead := fs.Int("dead-after", "DEAD_AFTER", 5, "missed heartbeats before DEAD")
 	adaptive := fs.Bool("adaptive", "ADAPTIVE", true, "re-shard on throughput drift (false = static baseline)")
+	stealing := fs.Bool("work-stealing", "WORK_STEALING", true, "let idle workers take over the tail of slower workers' ranges within a job")
 	drift := fs.Float64("drift-threshold", "DRIFT_THRESHOLD", 0.20, "relative drift that triggers a re-shard")
 	checkS := fs.Float64("check-interval", "CHECK_INTERVAL_S", 5, "seconds between drift checks")
 	hyst := fs.Int("hysteresis", "HYSTERESIS_CHECKS", 2, "consecutive drifting checks required")
@@ -100,6 +104,7 @@ func ParseCoordinator(args []string, out io.Writer) (Coordinator, error) {
 		SuspectAfter:   *suspect,
 		DeadAfter:      *dead,
 		Adaptive:       *adaptive,
+		WorkStealing:   *stealing,
 		DriftThreshold: *drift,
 		CheckInterval:  seconds(*checkS),
 		Hysteresis:     *hyst,

@@ -14,7 +14,7 @@ func TestCoordinatorDefaults(t *testing.T) {
 	if c.Heartbeat != 2*time.Second || c.SuspectAfter != 3 || c.DeadAfter != 5 {
 		t.Errorf("heartbeat defaults: %v %d %d", c.Heartbeat, c.SuspectAfter, c.DeadAfter)
 	}
-	if !c.Adaptive || c.DriftThreshold != 0.20 || c.CheckInterval != 5*time.Second ||
+	if !c.Adaptive || !c.WorkStealing || c.DriftThreshold != 0.20 || c.CheckInterval != 5*time.Second ||
 		c.Hysteresis != 2 || c.Window != 10 || c.Cooldown != 10*time.Second || c.MinShare != 0.01 {
 		t.Errorf("adaptive defaults: %+v", c)
 	}
@@ -23,11 +23,12 @@ func TestCoordinatorDefaults(t *testing.T) {
 func TestEnvironmentFallback(t *testing.T) {
 	t.Setenv("DRIFT_THRESHOLD", "0.35")
 	t.Setenv("ADAPTIVE", "false")
+	t.Setenv("WORK_STEALING", "false")
 	c, err := ParseCoordinator(nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DriftThreshold != 0.35 || c.Adaptive {
+	if c.DriftThreshold != 0.35 || c.Adaptive || c.WorkStealing {
 		t.Errorf("env not applied: drift=%v adaptive=%v", c.DriftThreshold, c.Adaptive)
 	}
 }
