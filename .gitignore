@@ -25,3 +25,6 @@ PLAN.md
 # Private hand-in material (never commit)
 HANDIN.md
 report/
+
+# Results and accounts of local runs started from the repository
+/shardline-results/
