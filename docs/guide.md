@@ -33,6 +33,7 @@ From a clone of this repository, run `./shardline.sh` or `.\shardline.ps1` inste
   2) Demo          — like 1, then play the scenario: slowdown → crash → rejoin → hang → recovery
   3) Live cluster  — open the dashboard of the cluster running on a Raspberry Pi 5
   4) Stop          — stop everything this script started
+  5) Join          — lend this computer to the live cluster as a worker (needs a join code)
 ```
 
 The dashboard opens at **http://localhost:7473**. To skip the menu, pass the choice directly: `./shardline.sh demo`, `./shardline.sh stop`.
@@ -155,6 +156,7 @@ All screenshots come from a real local cluster: four workers with speeds 100, 60
 | `./shardline.sh demo` | like `local`, then play a narrated scenario in the terminal: slowdown → crash → rejoin → hang → recovery |
 | `./shardline.sh stop` | stop everything the script started |
 | `./shardline.sh live` | open the live dashboard on the Raspberry Pi |
+| `./shardline.sh join` | lend this computer to the live cluster as a worker: asks for the join code (or reads `SHARDLINE_JOIN_CODE`), measures this computer's speed and joins through the dashboard's address; Ctrl-C to leave |
 | `… --docker` / `--binary` | force containers, or the downloaded executable, instead of choosing automatically |
 | `… --offline` | use the executables in `dist/` (or the image tarball) instead of downloading |
 
@@ -277,7 +279,9 @@ The other `deploy.sh` commands are listed under [Commands](#deploying-deploydepl
 
 **What a visitor can reach.** Only the dashboard. A tunnel publishes that one port, never SSH. Without signing in, the dashboard offers only the sign-in page and a health check. Signed in, it offers only the named actions above, and it runs no commands on the host. To limit who can even open the page, put the hostname behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) with an email allow-list.
 
-**Adding a real machine.** `deploy/deploy.sh <host> join` runs a worker on your own computer that joins the cluster on the host, next to its four containers. It reaches the coordinator through an SSH tunnel, so no port is opened and only someone who can log in to the host can add a machine. Instead of an emulated speed, the worker measures its own (`--speed auto`), and the dashboard marks it *real machine*. On a Raspberry Pi 5, a laptop with an Apple M1 measured about 1,700 images per second against about 850 for the Pi's fastest container, and the scheduler gave it about 47 % of the work. *Crash* on its card restarts it after 15 s, like the containers; Ctrl-C makes it leave cleanly. `WORKER_NAME` (default `laptop`) and `WORKER_THREADS` (default 1) change its name and how many cores it uses.
+**Lending a computer over the internet.** Anyone with the cluster's **join code** can add their computer from anywhere, with no account on the host: run the launch script and choose **5) Join** (`./shardline.sh join`, or `.\shardline.ps1 join` on Windows). The worker reaches the coordinator through the dashboard's own address, as a WebSocket over HTTPS, so it passes through the same Cloudflare tunnel as the dashboard and needs no open port. It measures its own speed, appears on the dashboard as `guest-xxxx`, a *real machine* with its operating system and CPU type (never its hostname), and leaves cleanly on Ctrl-C. A wrong code is refused at once. `deploy.sh up` generates the join code on the first deploy; `deploy.sh <host> join-code` prints it. Joining over the web is only possible when a join code is set (`JOIN_TOKEN`).
+
+**Adding a real machine over SSH.** `deploy/deploy.sh <host> join` runs a worker on your own computer that joins the cluster on the host, next to its four containers. It reaches the coordinator through an SSH tunnel, so no port is opened and only someone who can log in to the host can add a machine. Instead of an emulated speed, the worker measures its own (`--speed auto`), and the dashboard marks it *real machine*. On a Raspberry Pi 5, a laptop with an Apple M1 measured about 1,700 images per second against about 850 for the Pi's fastest container, and the scheduler gave it about 47 % of the work. *Crash* on its card restarts it after 15 s, like the containers; Ctrl-C makes it leave cleanly. `WORKER_NAME` (default `laptop`) and `WORKER_THREADS` (default 1) change its name and how many cores it uses.
 
 **Load on the host.** The client pauses 500 ms between jobs (`JOB_INTERVAL` in the host's `~/shardline/.env`). Where Docker supports CPU quotas, each container is also capped (`WORKER_CPUS`, default 0.5 of a core). Extra SSH options go in `SSH_OPTS`, for example `SSH_OPTS="-p 2222" deploy/deploy.sh …`.
 

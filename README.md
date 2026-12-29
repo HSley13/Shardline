@@ -12,7 +12,7 @@ Shardline splits every batch of work (handwritten digits, classified by a traine
 
 - **A slowdown is absorbed in the very next job.** When a worker finishes early, it takes over the unstarted tail of a slower worker's range, in the same job (work stealing). The slower worker decides where to cut from its own live pace, so the two finish together. On the Pi, with one worker 3× slower, job latency in the first 10 seconds was **852 ms with stealing against 1,782 ms without**, and it settled at the best possible.
 - **It trusts measurements, not labels.** Every worker's share of the work comes from its measured throughput, re-checked every 5 seconds. Relative drift, a two-check hysteresis and a cooldown keep it from oscillating, and a 1 % floor keeps a slowed machine measured, so its recovery is noticed.
-- **A new machine joins a running cluster with one command, no restart and no configuration.** A laptop joined the Pi's cluster mid-run, measured its own speed, and within seconds received **47 % of the work**, because it was really **1.8× faster** than the Pi's fastest worker, although both declared about the same speed.
+- **Any computer can join the running cluster, from anywhere, with one command.** No restart and no configuration: with the join code, the launch script's *Join* option connects through the dashboard's own web address. A laptop joined the Pi's cluster mid-run, measured its own speed, and within seconds received **47 % of the work**, because it was really **1.8× faster** than the Pi's fastest worker, although both declared about the same speed.
 - **It tells a crash from a hang, and never loses or double-counts work.** A broken connection is suspected at once, silence after 6 s. Unfinished work is re-sent under a new attempt number, late results from the old attempt are ignored, and every image keeps the first answer it gets. A frozen worker that wakes up recovers on its own connection.
 - **Every claim is measured, live, on the dashboard.** One-click scenarios slow, crash or freeze a worker, narrate what happens, and measure it against the best any plan could do.
 - **Any machine can check any other.** Predictions are bit-identical on ARM and x86: draw a digit, and every worker (Pi containers and laptop alike) gives the same answer.
@@ -41,6 +41,8 @@ irm https://raw.githubusercontent.com/HSley13/shardline/main/shardline.ps1 | iex
 ```
 
 Choose **1** to run a cluster on your machine. The dashboard opens at http://localhost:7473: create an account, then press *Slow ×3*, *Crash* or *Freeze* on any worker and watch the cluster react. Run the command again and choose **4** to stop.
+
+Choose **5** to lend your computer to the live cluster on the Pi instead: with the join code from the owner, it joins as a worker within seconds and appears on the live dashboard. Press Ctrl-C to leave.
 
 ## Results on a Raspberry Pi 5
 
