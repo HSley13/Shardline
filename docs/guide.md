@@ -45,7 +45,7 @@ A local cluster has one coordinator, four workers with speeds **100, 60, 25 and 
 
 - **Workers:** state (alive / suspected / dead), measured throughput, and each worker's measured share of the work next to the share it was assigned.
 - **Throughput over time** per worker, and **job latency** over time. A grey line marks each re-balance and a dashed blue line each command. Hover to read the values, which keep updating while the pointer rests; click to pin the tooltip.
-- **Events:** commands, joins, re-balances, reassigned work, suspicions, deaths and recoveries, with timestamps.
+- **Events:** commands, joins, re-balances, work taken over by idle workers (one summary per job), reassigned work, suspicions, deaths and recoveries, with timestamps.
 - **A live panel** after every command or scenario: the numbers just before compared with now, every reaction in order with its time since the command, and what the cluster is waiting for next (for example, "suspected after 6.5 s; declared dead at 10 s — in 3 s").
 - **The AI at work:** the images of the last job, each framed in the colour of the worker that classified it, with the model's answer (mistakes in red); and a pad where you **draw a digit**. Your drawing is sent to every worker, each classifies it with its own copy of the model, and the page shows every answer, how long each machine took, and the model's confidence.
 - **Fault buttons** on every worker:
@@ -70,9 +70,11 @@ The **Showcase** panel runs scripted scenarios on the live cluster with one clic
 | **Slowdown and adaptation** (~2 min) | a worker becomes 3× slower and later recovers | time to re-balance, shares before and after, job latency in each phase |
 | **Crash and recovery** (~45 s) | a worker process dies in the middle of a job | detection time, reassigned ranges, time to dead, time to rejoin, failed jobs |
 | **Hang detection** (~40 s) | a worker freezes with its connection still open | detection by missed heartbeats, time to dead, recovery after heal |
-| **Static vs adaptive** (~3 min) | the same 3× slowdown with a fixed plan, then an adaptive one | job latency for each, the improvement, and the best possible latency |
+| **Static vs adaptive vs stealing** (~3 min) | the same 3× slowdown with a fixed plan, then with re-balancing, then with re-balancing and work stealing | job latency for each, in the first 10 s and once settled, the improvements, and the best possible latency |
 
-On an Apple M1 laptop, static vs adaptive measured 48 % lower job latency with re-balancing (860 ms vs 447 ms, with 430 ms the best possible). The panel also switches between adaptive and static mode, resets the cluster to a clean state, and offers `events.csv`, `throughput.csv` and `config.json` for download.
+On an Apple M1 laptop, with one worker 3× slower, the median job latency was 919 ms with a fixed plan, 514 ms with re-balancing and 483 ms with re-balancing and work stealing. In the first 10 seconds after the slowdown, before the re-balance, it was 925 ms without stealing and 483 ms with it. The slowdown and tour scenarios switch work stealing off while they run, because they show re-balancing on its own.
+
+The panel also switches between adaptive and static mode and turns **work stealing** on or off, resets the cluster to a clean state, and offers `events.csv`, `throughput.csv` and `config.json` for download.
 
 The page is available in **English and Traditional Chinese (繁體中文)**: use the button at the top right. It starts in the browser's language.
 
@@ -114,9 +116,9 @@ All screenshots come from a real local cluster: four workers with speeds 100, 60
 
 ![Event log of the crash](screenshots/07-events.png)
 
-**Static vs adaptive.** The same 3× slowdown, first with a fixed plan, then with re-balancing. The measured latencies are shown next to the best any plan could do.
+**Static vs adaptive vs stealing.** The same 3× slowdown with a fixed plan, with re-balancing, and with re-balancing plus work stealing. The measured latencies are shown next to the best any plan could do, along with how each one did in the first 10 seconds.
 
-![Static vs adaptive results](screenshots/08-results-compare.png)
+![Static vs adaptive vs stealing results](screenshots/08-results-compare.png)
 
 **The AI at work.** The last job's images, each framed in its worker's colour, with every mistake of the job in red; and a hand-drawn 7, classified by all four workers, which agree, with each machine's compute and round-trip time and the model's confidence.
 

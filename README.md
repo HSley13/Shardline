@@ -10,13 +10,12 @@ Shardline splits every batch of work (handwritten digits, classified by a traine
 
 ## What makes it different
 
+- **A slowdown is absorbed in the very next job.** When a worker finishes early, it takes over the unstarted tail of a slower worker's range, in the same job (work stealing). The slower worker decides where to cut from its own live pace, so the two finish together. On the Pi, with one worker 3× slower, job latency in the first 10 seconds was **852 ms with stealing against 1,782 ms without**, and it settled at the best possible.
 - **It trusts measurements, not labels.** Every worker's share of the work comes from its measured throughput, re-checked every 5 seconds. Relative drift, a two-check hysteresis and a cooldown keep it from oscillating, and a 1 % floor keeps a slowed machine measured, so its recovery is noticed.
 - **A new machine joins a running cluster with one command, no restart and no configuration.** A laptop joined the Pi's cluster mid-run, measured its own speed, and within seconds received **47 % of the work**, because it was really **1.8× faster** than the Pi's fastest worker, although both declared about the same speed.
 - **It tells a crash from a hang, and never loses or double-counts work.** A broken connection is suspected at once, silence after 6 s. Unfinished work is re-sent under a new attempt number, late results from the old attempt are ignored, and every image keeps the first answer it gets. A frozen worker that wakes up recovers on its own connection.
 - **Every claim is measured, live, on the dashboard.** One-click scenarios slow, crash or freeze a worker, narrate what happens, and measure it against the best any plan could do.
 - **Any machine can check any other.** Predictions are bit-identical on ARM and x86: draw a digit, and every worker (Pi containers and laptop alike) gives the same answer.
-
-A new plan applies from the next job, a fraction of a second later; work already running moves only if its worker fails. Moving work between running workers inside a job (work stealing) is the next step.
 
 ## A real laptop joins the Pi
 
@@ -47,10 +46,11 @@ Choose **1** to run a cluster on your machine. The dashboard opens at http://loc
 
 | | |
 |---|---|
-| One worker 3× slower: median job latency | **1,835 ms** with a fixed plan, **1,159 ms** with re-balancing (−37 %), converging to the best possible (853 ms) |
+| One worker 3× slower: median job latency | **1,851 ms** with a fixed plan, **1,017 ms** with re-balancing, **793 ms** with re-balancing and work stealing (−57 %), the best possible being 805 ms |
+| The first 10 s of that slowdown | **1,782 ms** while re-balancing catches up, **852 ms** with work stealing |
 | Crash | suspected in **0.05 s**, its work moved at once, rejoined after 15 s |
 | Hang | suspected after **6.0 s** of silence, dead at 10 s, recovered 0.5 s after healing |
-| Jobs | **209 of 209** completed, none lost or wrong; model accuracy **98.9 %** |
+| Jobs | none lost or wrong in any run; model accuracy **98.9 %** |
 
 The raw data is in [`results/final/`](results/final/).
 
@@ -58,7 +58,7 @@ The raw data is in [`results/final/`](results/final/).
 
 - **[User guide](docs/guide.md):** every button, scenario and command, settings, deploying on a Raspberry Pi, and adding your own computer to a cluster.
 - **[How it works](docs/how-it-works.md):** the design in one page.
-- **[Test results](docs/test-results.md):** 87 test cases, all passing, run on Linux, macOS and Windows.
+- **[Test results](docs/test-results.md):** every test case, all passing, run on Linux, macOS and Windows.
 
 ---
 
