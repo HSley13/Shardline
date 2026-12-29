@@ -13,6 +13,7 @@
 #   logs      follow the logs (Ctrl-C to stop)
 #   open      forward the dashboard to http://localhost:7473 on this machine
 #   invite    print the invite code needed to create a dashboard account
+#   join-code print the join code another computer needs to join over the web
 #   token     print the admin token for shardline ctl (start, standby, faults)
 #   tunnel    store a Cloudflare tunnel token (prompted) and run cloudflared with the cluster
 #   join      run a worker on THIS machine that joins the cluster on the host (through
@@ -30,7 +31,7 @@ set -eu
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 info() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 
-[ $# -ge 1 ] || { sed -n '2,23p' "$0" | cut -c3-; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,24p' "$0" | cut -c3-; exit 2; }
 HOST=$1
 CMD=${2:-up}
 REMOTE_DIR=${REMOTE_DIR:-shardline}
@@ -99,6 +100,13 @@ cmd_up() {
     code=$(od -An -tx1 -N5 /dev/urandom | tr -d ' \n')
     printf '%s' "$code" | set_env INVITE_CODE -
     info "Generated an invite code for creating dashboard accounts (see: deploy.sh $HOST invite)"
+  fi
+  # The join code lets a computer join the cluster through the dashboard's
+  # address (shardline.sh, option 5); all workers must present it.
+  if ! in_dir 'grep -q "^JOIN_TOKEN=." .env 2>/dev/null'; then
+    code=$(od -An -tx1 -N6 /dev/urandom | tr -d ' \n')
+    printf '%s' "$code" | set_env JOIN_TOKEN -
+    info "Generated a join code for adding computers over the web (see: deploy.sh $HOST join-code)"
   fi
   # Caps only where the host can enforce them.
   dinfo=$(on_host 'docker info 2>&1')
@@ -203,6 +211,7 @@ case "$CMD" in
   logs) in_dir 'docker compose logs -f --tail=50' ;;
   token) in_dir 'sed -n "s/^ADMIN_TOKEN=//p" .env' ;;
   invite) in_dir 'sed -n "s/^INVITE_CODE=//p" .env' ;;
+  join-code) in_dir 'sed -n "s/^JOIN_TOKEN=//p" .env' ;;
   open)
     port=${LOCAL_PORT:-7473}
     info "Dashboard: http://localhost:$port   (Ctrl-C to stop forwarding)"
@@ -222,5 +231,5 @@ case "$CMD" in
     in_dir 'docker compose up -d'
     info "cloudflared is running. In the Cloudflare dashboard, set the tunnel's public hostname service to http://coordinator:7473"
     ;;
-  *) die "unknown command: $CMD (try: up, down, restart, status, start, standby, logs, open, invite, token, tunnel, join)" ;;
+  *) die "unknown command: $CMD (try: up, down, restart, status, start, standby, logs, open, invite, join-code, token, tunnel, join)" ;;
 esac
