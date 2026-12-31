@@ -20,7 +20,7 @@ LIVE_URL="${SHARDLINE_LIVE_URL:-https://shardline.hslay13.online}"
 
 SRC_DIR=""   # repository checkout, when the script runs from one
 case "$0" in
-  */shardline.sh) d=$(cd "$(dirname "$0")" && pwd); [ -f "$d/go.mod" ] && SRC_DIR="$d" ;;
+  *shardline.sh) d=$(cd "$(dirname "$0")" && pwd); [ -f "$d/go.mod" ] && SRC_DIR="$d" ;;
 esac
 
 # Every message is printed in English, then in Traditional Chinese (2nd argument).
@@ -102,9 +102,15 @@ ensure_binary() {
   # if both a release build and a dev build exist, the newer one wins.
   if [ -n "$SRC_DIR" ]; then
     for cand in "$SRC_DIR/dist/$name" "$SRC_DIR/bin/shardline"; do
-      if [ -x "$cand" ] && { [ -z "$BIN" ] || [ "$cand" -nt "$BIN" ]; }; then BIN=$cand; fi
+      if [ -f "$cand" ] && { [ -z "$BIN" ] || [ "$cand" -nt "$BIN" ]; }; then BIN=$cand; fi
     done
-    if [ -n "$BIN" ]; then info "Using $BIN" "使用 $BIN"; return; fi
+    if [ -n "$BIN" ]; then
+      # An unzipped hand-in may lose the executable bit, and macOS quarantines
+      # files that came from a downloaded zip.
+      chmod +x "$BIN" 2>/dev/null || true
+      if [ "$OS" = darwin ]; then xattr -d com.apple.quarantine "$BIN" 2>/dev/null || true; fi
+      info "Using $BIN" "使用 $BIN"; return
+    fi
   fi
   if [ "${OFFLINE:-0}" = 1 ]; then die "--offline needs dist/$name next to this script" "--offline 需要此腳本旁的 dist/${name}"; fi
   resolve_version
