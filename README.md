@@ -1,6 +1,6 @@
 # Shardline
 
-**A self-balancing AI cluster: it runs a neural network across machines of different speeds, and keeps it fast when one slows down, freezes, crashes, or a new machine joins.**
+**A self-balancing AI cluster for machines of different speeds. When one slows down in the middle of a task, an idle machine takes over the part it has not reached yet: the job finishes on time, and nothing is computed twice.**
 
 [![CI](https://github.com/HSley13/Shardline/actions/workflows/ci.yml/badge.svg)](https://github.com/HSley13/Shardline/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/HSley13/Shardline)](https://github.com/HSley13/Shardline/releases/latest)
@@ -9,6 +9,42 @@
 **[Live demo](https://shardline.hslay13.online)** · **[Try it in one command](#get-started-in-one-command)** · **[User guide](docs/guide.md)** · **[How it works](docs/how-it-works.md)**
 
 ![The Shardline dashboard](docs/screenshots/02-overview.png)
+
+## The idea: split the task that is already running
+
+Most distributed schedulers balance work **between** tasks. Once a task has started on a machine, it stays there, so a machine that slows down halfway through holds up the whole job. Shardline balances work **inside** a running task:
+
+- **A worker that finishes early is given the tail of the slowest worker's range**, in the same job.
+- **The slow worker chooses where to cut**, from how fast it is going right now, so that both finish at the same time. The coordinator's numbers are exactly the ones that are out of date when a machine has just slowed down.
+- **Nothing is computed twice**: the cut is always at an item the slow worker has not reached yet, and it keeps computing while it answers.
+
+```mermaid
+sequenceDiagram
+    participant I as Idle worker
+    participant C as Coordinator
+    participant S as Slowed worker (images 0–699)
+    I->>C: done with my part of the job
+    C->>S: give up your tail (the idle worker's speed)
+    Note over S: still computing, at image 400:<br/>splits what is left by the two speeds
+    S->>C: I stop at image 610
+    C->>I: images 610–699
+    S->>C: results 0–609
+    I->>C: results 610–699
+```
+
+How this compares with the usual approaches, when one machine slows down during a task:
+
+| Approach | The task already running on the slow machine | Work done twice |
+|---|---|---|
+| Fixed split | finishes there; the whole job waits | none |
+| Task queues (Celery, Dask, Ray) | finishes there; only later tasks go elsewhere | none |
+| Speculative execution (MapReduce, Spark) | a second copy races it on another machine | up to the whole task |
+| Range splitting (Cilk, Intel TBB) | its tail is split, but only between threads of one machine | none |
+| **Shardline** | **its tail is split across machines, at a cut the slow machine chooses** | **none** |
+
+**Measured on a Raspberry Pi 5**, with one of four workers suddenly 3× slower: in the first 10 seconds, before re-balancing can react, latency was **852 ms with mid-task stealing against 1,782 ms without**, and it settled at **793 ms, the best the remaining capacity allows** (805 ms).
+
+**Where it is useful**: any job made of independent items (batch AI inference, image and video frames, rendering, simulations, record-by-record data processing) on machines that are uneven or shared, such as lab and office PCs, laptops, edge devices, or cloud instances that slow down when their credits run out.
 
 ## Why Shardline
 
@@ -22,20 +58,11 @@
 - **Use the machines you already have, instead of one big server.**
   - Lab PCs, laptops and small devices of any speed become one inference cluster; you add capacity by letting another computer join, with no restart.
   - There is no single machine to buy, and losing a worker costs a share of the speed, not the service.
-- **It moves work in the middle of a task, not only between tasks.**
-
-  | Approach | What happens when one machine slows down |
-  |---|---|
-  | Fixed split | Every job waits for the slow machine. |
-  | Task queues (e.g. Celery, Dask, Ray) | New tasks go elsewhere, but a task already running on the slow machine runs to the end there. |
-  | Speculative execution (e.g. Spark, MapReduce) | A second copy of the slow task runs on another machine: the work is done twice. |
-  | **Shardline** | The slow machine's running range is cut where it has not reached yet, and an idle machine computes the rest: same job, nothing done twice. |
 
 ## Highlights
 
-- **A slowdown is absorbed in the very next job**
-  - A worker that finishes early takes over the unstarted tail of a slower worker's range, in the same job (work stealing).
-  - The slower worker decides where to cut, from its own live pace, so both finish together.
+- **A slowdown is absorbed in the job where it happens**
+  - Mid-task work stealing (see [the idea](#the-idea-split-the-task-that-is-already-running)): an idle worker takes over the unstarted tail of a slower worker's range.
   - On a Raspberry Pi 5: **852 ms instead of 1,782 ms** in the first 10 seconds of a 3× slowdown, settling at the best possible latency.
 - **Any computer can join the live cluster, from anywhere**
   - One command and a join code, with no restart and no configuration.
