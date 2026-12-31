@@ -19,6 +19,17 @@
   - It splits every batch in proportion to how fast each machine **really** is, not what it claims.
   - It rebalances when reality drifts, moves work off machines that fail, and welcomes new ones mid-run.
   - It never loses or duplicates a single result along the way.
+- **Use the machines you already have, instead of one big server.**
+  - Lab PCs, laptops and small devices of any speed become one inference cluster; you add capacity by letting another computer join, with no restart.
+  - There is no single machine to buy, and losing a worker costs a share of the speed, not the service.
+- **It moves work in the middle of a task, not only between tasks.**
+
+  | Approach | What happens when one machine slows down |
+  |---|---|
+  | Fixed split | Every job waits for the slow machine. |
+  | Task queues (e.g. Celery, Dask, Ray) | New tasks go elsewhere, but a task already running on the slow machine runs to the end there. |
+  | Speculative execution (e.g. Spark, MapReduce) | A second copy of the slow task runs on another machine: the work is done twice. |
+  | **Shardline** | The slow machine's running range is cut where it has not reached yet, and an idle machine computes the rest: same job, nothing done twice. |
 
 ## Highlights
 
