@@ -1,11 +1,6 @@
-// Package auth keeps the dashboard's user accounts: registration (with the
-// user's consent, and an invite code when one is configured), sign-in with a
-// username and password, sessions, and account deletion.
-//
-// Only what sign-in needs is stored: the username, a random salt, the
-// PBKDF2-SHA256 hash of the password, and when the account was created and
-// consent given. The file is written atomically with owner-only permissions.
-// Passwords and session tokens are never written anywhere.
+// Package auth keeps the dashboard's accounts: registration with consent and
+// an invite code, sign-in, sessions and account deletion. Only the username,
+// a salt, the PBKDF2 hash and two dates are stored, never a password or token.
 package auth
 
 import (

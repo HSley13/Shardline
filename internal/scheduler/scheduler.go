@@ -28,13 +28,9 @@ func Normalize(weights []float64) []float64 {
 	return out
 }
 
-// Split divides n items among workers in proportion to ratios.
-//
-// Every worker first receives a floor of max(1, ⌈minShare·n⌉) items, so its
-// throughput keeps being measured even when its ratio is tiny; when n is too
-// small for that, there is no floor. The remaining items are shared out in
-// proportion to ratios by the largest-remainder method, so the counts always
-// sum to exactly n. Ties go to the lower index, keeping Split deterministic.
+// Split divides n items in proportion to ratios. Every worker gets at least
+// ⌈minShare·n⌉ items so it keeps being measured, and the rest is shared out by
+// largest remainder, so the counts always add up to n.
 func Split(n int, ratios []float64, minShare float64) []int {
 	k := len(ratios)
 	counts := make([]int, k)

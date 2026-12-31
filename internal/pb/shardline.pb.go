@@ -435,11 +435,9 @@ func (*CoordinatorMessage_Control) isCoordinatorMessage_Msg() {}
 
 func (*CoordinatorMessage_Steal) isCoordinatorMessage_Msg() {}
 
-// Steal asks a worker to give up the tail of a range it is computing, and to
-// answer with a StealReply before the result of the shortened range. With
-// thief_rate set and some of the range done, the worker splits what is left
-// by its own live pace against the thief's rate, so both finish together;
-// otherwise it keeps the fraction keep of the items not yet started.
+// Steal asks a worker to give up the tail of a range. It answers with a
+// StealReply before the result of the shortened range, splitting what is left
+// by its live pace against thief_rate, or by keep when it can't.
 type Steal struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	JobId         uint64                 `protobuf:"varint,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`

@@ -1,8 +1,5 @@
-// Package assembler collects partial results of one job into a complete
-// result. The kernel is a pure function, so the same item may legitimately be
-// computed twice (a reassigned chunk whose first worker was only slow); the
-// first value for each item wins and later duplicates are ignored. This is
-// what makes result assembly at-most-once.
+// Package assembler collects the partial results of a job. The first value
+// for each item wins, so a range computed twice after a reassignment is harmless.
 package assembler
 
 import "fmt"

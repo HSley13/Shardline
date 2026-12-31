@@ -1,8 +1,5 @@
-// Package monitor decides when measured throughput has drifted far enough
-// from the assigned shard ratios to justify a re-shard.
-//
-// It is pure logic: the caller passes in the time and the measurements, which
-// keeps every rule testable with a fake clock.
+// Package monitor decides when measured throughput has drifted far enough from
+// the plan to re-shard. It takes the time as input, so tests use a fake clock.
 package monitor
 
 import (
@@ -47,12 +44,8 @@ func New(cfg Config) *Monitor { return &Monitor{cfg: cfg} }
 func (m *Monitor) ResetStreak() { m.streak = 0 }
 
 // Check compares measured and assigned shares and decides whether to re-shard.
-//
-// Only workers with at least MinSamples samples are compared. Their assigned
-// ratios are renormalized among themselves, so an unmeasured newcomer does not
-// distort everyone else's drift. When a re-shard fires, measured workers get
-// their measured share of the ratio mass they held; unmeasured workers keep
-// their ratio; then the floor is applied and everything is renormalized.
+// Workers without enough samples yet keep their ratio and are left out of the
+// comparison, so a newcomer doesn't distort everyone else's drift.
 func (m *Monitor) Check(now time.Time, in []Input) Decision {
 	d := Decision{Drift: map[uint32]float64{}, Actual: map[uint32]float64{}}
 	var measured []Input

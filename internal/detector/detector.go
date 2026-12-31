@@ -1,9 +1,6 @@
-// Package detector maps what the coordinator knows about a worker's
-// connection to ALIVE, SUSPECTED or DEAD. It covers both failure kinds:
-//   - a crash breaks the stream: SUSPECTED at once, DEAD if the worker has not
-//     reconnected DeadAfter heartbeats later;
-//   - a hang keeps the stream open but silent: SUSPECTED after SuspectAfter
-//     missed heartbeats, DEAD after DeadAfter.
+// Package detector turns what the coordinator knows about a connection into
+// ALIVE, SUSPECTED or DEAD. A crash (broken stream) is suspected at once, a
+// hang (open but silent) after SuspectAfter missed heartbeats.
 package detector
 
 import (

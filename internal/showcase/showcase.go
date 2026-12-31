@@ -1,12 +1,6 @@
-// Package showcase runs scripted demonstration scenarios against a live
-// cluster, from the dashboard: it injects faults on a timeline, narrates each
-// step and measures what the cluster did (detection times, re-shard delays,
-// job latency before and after), so a visitor sees the system's behaviour
-// and the numbers behind it without touching a terminal.
-//
-// Workers are picked by declared-speed rank, so scenarios work with any
-// cluster of three or more workers. Narration is sent as message keys plus
-// arguments so the page can show it in any language.
+// Package showcase plays scripted scenarios on a live cluster from the
+// dashboard: it injects faults on a timeline, narrates each step and measures
+// what happened. Narration is sent as message keys so the page can translate it.
 package showcase
 
 import (

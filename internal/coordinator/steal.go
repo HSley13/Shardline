@@ -13,18 +13,10 @@ import (
 // stealTimeout clears a request whose victim never answered (e.g. frozen).
 const stealTimeout = time.Second
 
-// stealForLocked runs when thief has just delivered a result of j. If it has
-// no other range of j left, it asks the worker whose range is expected to
-// finish last to give up the tail of it. The split keeps the victim a share
-// of what is left in proportion to the two workers' rates, so both finish
-// together.
-//
-// The coordinator does not know how far the victim has got, and estimating
-// it from the victim's measured rate fails exactly when stealing matters: a
-// worker that has just slowed down still has its old, fast rate. So it only
-// picks the victim and sends the thief's rate; the victim knows its position
-// and its live pace, makes the cut itself, and refuses if too little is left
-// (see the worker). keep, from measured rates, is only its fallback.
+// stealForLocked runs when thief has delivered a result of j and has nothing
+// left of it: it asks the worker expected to finish last to give up its tail.
+// The victim makes the cut itself, because only it knows how far it is and how
+// fast it is going right now; keep, from measured rates, is just a fallback.
 func (c *Coordinator) stealForLocked(j *job, thief *worker) {
 	if !c.stealing || j.finished || thief.state != pb.WorkerState_ALIVE {
 		return

@@ -1,8 +1,5 @@
-// Package eventlog records what the coordinator does: events.csv (membership,
-// re-shards, reassignments), throughput.csv (one row per worker per drift
-// check) and config.json. Writes happen on a background goroutine, so callers
-// can record while holding their own locks without doing file I/O. The most
-// recent events are also kept in memory for the dashboard.
+// Package eventlog writes events.csv, throughput.csv and config.json for each
+// run, on a background goroutine so callers never do file I/O under a lock.
 package eventlog
 
 import (

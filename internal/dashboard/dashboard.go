@@ -1,9 +1,6 @@
-// Package dashboard serves the coordinator's web interface: one embedded
-// page, a JSON snapshot, a Server-Sent Events stream of snapshots, CSV
-// downloads and an allow-list of actions (fault injection, showcase
-// scenarios, mode switch, reset). Everything except the page itself, sign-in
-// and a health check requires a signed-in user. Nothing else on the host is
-// reachable through it.
+// Package dashboard serves the web interface: the page, JSON and SSE
+// snapshots, CSV downloads and a fixed set of actions. Everything except the
+// page, sign-in and the health check needs a signed-in user.
 package dashboard
 
 import (

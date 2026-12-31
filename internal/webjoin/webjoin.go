@@ -1,10 +1,6 @@
-// Package webjoin carries a worker's gRPC connection inside a WebSocket, so a
-// worker anywhere on the internet can join a coordinator that is reachable
-// only through its web dashboard (for example behind a Cloudflare tunnel,
-// which forwards WebSockets but not raw gRPC). The coordinator serves its
-// usual gRPC service on a Listener fed by the dashboard's /join route; the
-// worker dials with Dialer. Authentication is the coordinator's join code,
-// checked in the worker's Hello as for any other worker.
+// Package webjoin carries a worker's gRPC connection inside a WebSocket on the
+// dashboard's /join route, so a worker can join from anywhere through a
+// Cloudflare tunnel, which forwards WebSockets but not raw gRPC.
 package webjoin
 
 import (

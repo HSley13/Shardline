@@ -1,15 +1,9 @@
-// Package kernel is Shardline's inference workload: a trained neural network
-// (64 → 1024 → 512 → 10, ReLU) that recognises handwritten digits. The model
-// and its held-out test images are embedded in the binary (see
-// tools/train_digits.py), so every node can run and verify any job.
+// Package kernel is the workload: a small trained network (64 → 1024 → 512 →
+// 10) that recognises handwritten digits, embedded with its test images.
 //
-// A job's items are test images, picked deterministically from the job seed;
-// an item's result is the predicted digit. Predictions are bit-identical on
-// every architecture, so any node's output can be verified by any other:
-//   - every product is rounded with an explicit float32 conversion, which the
-//     Go spec guarantees prevents fusing a*b+c into one FMA instruction (arm64
-//     would otherwise fuse and amd64 would not);
-//   - ReLU and argmax are exact, and ties go to the lowest digit.
+// Results must match bit for bit on every machine so any node can check
+// another: each product is rounded to float32 explicitly, which stops arm64
+// from fusing a*b+c into one FMA instruction.
 package kernel
 
 import (
@@ -176,12 +170,9 @@ func (p *Processor) infer() int {
 	return best
 }
 
-// Run classifies items [begin, end) of a job and writes the predicted digits
-// (as float32) into out.
-//
-// factor ≥ 1 emulates a slower machine: for every item, the real prediction is
-// made once and then (factor − 1) times as much identical work is done and
-// thrown away. Results never depend on factor.
+// Run classifies items [begin, end) of a job into out. factor ≥ 1 emulates a
+// slower machine by repeating the work and throwing it away; the results never
+// depend on it.
 func (p *Processor) Run(jobSeed uint64, begin, end uint32, factor float64, out []float32) {
 	extra := max(factor-1, 0)
 	for k := begin; k < end; k++ {
