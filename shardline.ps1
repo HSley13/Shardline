@@ -3,12 +3,7 @@
 #   irm https://raw.githubusercontent.com/HSley13/shardline/main/shardline.ps1 | iex
 #   .\shardline.ps1 [local|demo|live|join|stop] [-Docker|-Binary] [-Offline]
 #
-# Docker mode runs every node in its own container; binary mode (used when
-# Docker is not available) downloads one self-contained executable and runs
-# the nodes as local processes. Nothing else is installed.
-#
-# Works on Windows PowerShell 5.1 and PowerShell 7. Arguments are parsed from
-# $args (no param block) so the script also runs through "irm | iex".
+# Works on Windows PowerShell 5.1 and 7. No param block, so "irm | iex" works too.
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -53,10 +48,8 @@ function Get-StopCommand {
 }
 function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
-# Quiet runs a native command with its output discarded and returns its exit
-# code. Windows PowerShell 5.1 turns a native command's stderr into an error
-# record even when redirected, which $ErrorActionPreference = 'Stop' would make
-# fatal, so the preference is relaxed for the duration of the call.
+# Quiet runs a native command silently and returns its exit code. PowerShell 5.1
+# turns native stderr into errors, so the error preference is relaxed meanwhile.
 function Quiet {
     $exe, $rest = $args
     $old = $ErrorActionPreference
@@ -330,10 +323,8 @@ function Start-Live {
 }
 
 
-# Join-Live lends this computer to the live cluster: a worker that reaches the
-# coordinator through the dashboard's address (a WebSocket over HTTPS), with
-# the join code from the cluster's owner, and measures its own speed. It
-# always runs as a local process, so it needs no Docker.
+# Join-Live lends this computer to the live cluster as a worker, through the
+# dashboard's address over HTTPS, with the owner's join code.
 function Join-Live {
     if (-not $LiveUrl) { Fail 'no live cluster URL configured (set SHARDLINE_LIVE_URL)' (Zh '\u672a\u8a2d\u5b9a\u7dda\u4e0a\u53e2\u96c6\u7db2\u5740\uff08\u8acb\u8a2d\u5b9a SHARDLINE_LIVE_URL\uff09') }
     Get-Binary

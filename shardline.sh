@@ -3,10 +3,6 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/HSley13/shardline/main/shardline.sh | sh
 #   ./shardline.sh [local|demo|live|join|stop] [--docker|--binary] [--offline]
-#
-# Docker mode runs every node in its own container; binary mode (used when
-# Docker is not available) downloads one self-contained executable and runs
-# the nodes as local processes. Nothing else is installed.
 set -eu
 
 REPO="HSley13/shardline"
@@ -284,10 +280,8 @@ run_live() {
 }
 
 
-# run_join lends this computer to the live cluster: a worker that reaches the
-# coordinator through the dashboard's address (a WebSocket over HTTPS), with
-# the join code from the cluster's owner, and measures its own speed. It
-# always runs as a local process, so it needs no Docker.
+# run_join lends this computer to the live cluster as a worker, through the
+# dashboard's address over HTTPS, with the owner's join code.
 run_join() {
   [ -n "$LIVE_URL" ] || die "no live cluster URL configured (set SHARDLINE_LIVE_URL)" "未設定線上叢集網址（請設定 SHARDLINE_LIVE_URL）"
   ensure_binary
@@ -350,7 +344,7 @@ for arg in "$@"; do
     --docker) MODE=docker ;;
     --binary) MODE=binary ;;
     --offline) OFFLINE=1 ;;
-    -h|--help) sed -n '2,9p' "$0" | cut -c3-; exit 0 ;;
+    -h|--help) sed -n '2,5p' "$0" | cut -c3-; exit 0 ;;
     *) die "unknown argument: $arg" "未知的參數：${arg}" ;;
   esac
 done
