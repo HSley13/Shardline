@@ -140,6 +140,8 @@ function Get-Binary {
         $cands = @((Join-Path $SrcDir "dist\$name"), (Join-Path $SrcDir 'bin\shardline.exe')) | Where-Object { Test-Path $_ }
         if ($cands) {
             $script:Bin = ($cands | Sort-Object { (Get-Item $_).LastWriteTime } -Descending | Select-Object -First 1)
+            # Files unzipped from a downloaded hand-in carry a "from the internet" mark.
+            Unblock-File $script:Bin -ErrorAction SilentlyContinue
             Info "Using $script:Bin" ((Zh '\u4f7f\u7528 {0}') -f $script:Bin)
             return
         }
