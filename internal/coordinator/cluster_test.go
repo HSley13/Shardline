@@ -402,12 +402,12 @@ func TestStaticModeNeverReshardsOnDrift(t *testing.T) {
 	cl.waitFor("2 workers", 10*time.Second, alive(2))
 	cl.run(20)
 	cl.control("victim", pb.WorkerControl_SLOW, 4)
-	time.Sleep(2 * time.Second) // ten drift checks
+	// Drift should still be measured in static mode; under -race on a slow
+	// runner it can take longer than the nominal few checks to show.
+	cl.waitFor("victim's drift", 15*time.Second, func(st *pb.ClusterState) bool { return find(st, "victim").Drift >= 0.2 })
+	time.Sleep(time.Second) // five more drift checks, well past the hysteresis
 	if cl.hasEvent(eventlog.Reshard, "", "reason=DRIFT") {
 		t.Fatal("static mode must not re-shard on drift")
-	}
-	if st := cl.c.State(); find(st, "victim").Drift < 0.2 {
-		t.Fatalf("drift should still be measured in static mode, got %v", find(st, "victim").Drift)
 	}
 }
 
