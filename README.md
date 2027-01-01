@@ -130,14 +130,6 @@ Then pick from the menu:
 
 - The raw data is in [`results/final/`](results/final/).
 
-## Under the hood
-
-- **One Go executable** for every role: coordinator, worker, client, a whole local cluster, and a control tool.
-- **gRPC** between nodes; workers dial out over a single stream, so they can sit behind routers and NAT.
-- **A live, bilingual dashboard** (English and 繁體中文) with accounts, explicit consent, and hashed passwords.
-- **A permanent deployment** on a Raspberry Pi 5 in Docker, published through a Cloudflare tunnel.
-- **97 test cases** with the race detector, run on Linux, macOS and Windows for every change.
-
 ## Learn more
 
 - **[User guide](docs/guide.md):** every button, scenario and command, the settings, deploying on a Raspberry Pi, and adding your own computer.
